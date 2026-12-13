@@ -194,3 +194,81 @@ alguna vez vuelven a divergir, falla.
 ## Estado de B3
 
 ✅ **Cerrada.**
+
+---
+
+# Lo que faltaba (2026-12-12)
+
+Alexis volvió sobre el mismo tema: *"un queso cremoso no pase por saladero, que
+directamente de producción vaya a la siguiente etapa. Hoy actualmente él lo hace entrar a
+saladero y salir"*.
+
+Los tres circuitos estaban implementados desde el 22/9 y el envasado los respetaba. Lo que
+faltaba eran **dos cosas distintas**, y conviene no confundirlas.
+
+## 1. La lista del saladero nunca miró el flag
+
+`DISPONIBLE_ENVASAR` y `circuitoDe()` usaban `pasa_por_sal`. La lista de pendientes del
+saladero, no: mostraba **todas** las tinas producidas que no hubieran completado su
+entrada. Y una tina que no va a la sal nunca completa una entrada que no va a ocurrir, así
+que se quedaba ahí **para siempre**.
+
+De ahí sale el rodeo de Alexis. No es que prefiriera hacerlo entrar y salir: es la única
+forma que tenía de sacarlo de la pantalla.
+
+```sql
+-- antes
+WHERE entrada < cantidad
+-- ahora
+WHERE entrada < cantidad AND pasa_por_sal = 1
+```
+
+**La lista de "en sal" se dejó sin filtrar a propósito.** Las tinas que ya entraron por el
+rodeo tienen que poder salir. Esconderlas las dejaría encerradas en el saladero, con el
+problema opuesto y peor.
+
+### Lo que ese rodeo dejó en la base
+
+Cada entrada y cada salida inventada es una fila en `movimientos_saladero` que **sigue
+ahí**. Inflan el movimiento del sector y ensucian el promedio de tiempo en sal con tinas
+que estuvieron cero minutos. Arreglar la pantalla no las borra. Si se quieren limpiar hay
+que anularlas, y eso es una decisión de la fábrica, no del código.
+
+## 2. Los flags no se podían editar desde ningún lado
+
+Peor que lo anterior: aun sabiendo cuál era el flag, **no había pantalla para tocarlo**. El
+ABM de datos maestros cubría operarios, clientes, tambos, marcas y motivos de recepción.
+No `tipos_queso`, no `productos`. Dar de alta un queso nuevo o cambiarle el circuito era un
+pedido por chat y un desarrollador con una terminal abierta.
+
+Ahora los dos están en `/app/maestros`:
+
+- **Quesos** — nombre, pasta, y los tres tildes del circuito (`pasa_por_sal`,
+  `madura_antes_de_envasar`, `se_envasa`). Al lado de los tildes la pantalla escribe el
+  recorrido que implican —*Producción → saladero → cámara → envasado*— porque son
+  preguntas independientes y nadie tiene por qué saber de memoria qué combinación da qué.
+  Los días de cámara **no** se editan ahí: siguen en "Días de maduración", que es donde se
+  ve cuántas tinas los están esperando.
+- **Productos** — leche y yogur, con la presentación (bin o caja de potes) y la marca. Las
+  equivalencias siguen en "Envases", por la misma razón: ahí se ve cuántos registros
+  quedarían mal si se cambian.
+
+Dos reglas que el servidor sostiene y conviene conocer:
+
+| Regla | Por qué |
+|---|---|
+| La **familia de un producto** (leche/yogur) no se cambia después del alta | Los registros viven en dos tablas distintas. Un producto de leche con pallets encima que pasa a yogur deja ese historial en `registros_pallet`, donde la pantalla de yogur no lo ve nunca más: el producto cambia de lado y sus registros no. |
+| El UPDATE de quesos **no toca** `madura` ni los días | Los edita la otra pantalla. Si estuvieran en los dos UPDATE, guardar el circuito pisaría días que alguien confirmó a mano. |
+
+## ⚠️ Y una advertencia sobre el cremoso
+
+**El cremoso SÍ se sala**, según lo que el cliente dijo el 22/9. En el sembrado figura con
+`pasa_por_sal = 1`, y los que no pasan por sal son otros cuatro: las dos mozzarellas, el
+Cremoso procesado y el **Por Salut sin sal**.
+
+Así que sacarle la sal al cremoso común **no es arreglar un bug: es cambiar el proceso**.
+Puede ser que Alexis esté hablando del Cremoso procesado, o del Por Salut sin sal —que ya
+están bien marcados y a los que el arreglo de la lista les alcanza—, o puede ser que el
+proceso haya cambiado. Hay que preguntarle **cuál** antes de tocarlo.
+
+Lo bueno es que ahora la respuesta, sea cual sea, es un tilde en una pantalla.

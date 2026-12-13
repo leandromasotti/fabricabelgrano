@@ -1,4 +1,5 @@
 import { useState, type ReactNode } from 'react'
+import { Link } from 'react-router'
 import {
   useCrearMaestro,
   useEditarMaestro,
@@ -12,6 +13,8 @@ import type {
   ClienteMaestro,
   MarcaMaestro,
   OperarioMaestro,
+  ProductoMaestro,
+  QuesoMaestro,
   TamboMaestro,
   TipoMaestro,
 } from '../api/tipos'
@@ -39,8 +42,8 @@ export function Maestros() {
         <h1 className="text-[23px] font-semibold">Datos maestros</h1>
         <p className="text-[14px] text-tinta-2">
           Quién trabaja en cada sector, a quién se le vende, qué tambos entregan, qué
-          marcas se producen y por qué puede quedar observada una entrega. Nada se borra:
-          dar de baja lo saca de las pantallas, no del historial.
+          marcas, quesos y productos se hacen, y por qué puede quedar observada una
+          entrega. Nada se borra: dar de baja lo saca de las pantallas, no del historial.
         </p>
       </header>
 
@@ -49,6 +52,8 @@ export function Maestros() {
         <Clientes clientes={data.clientes} />
         <Tambos tambos={data.tambos} />
         <Marcas marcas={data.marcas} />
+        <Quesos quesos={data.tipos_queso} />
+        <Productos productos={data.productos} marcas={data.marcas} />
         <MotivosRecepcion motivos={data.motivos_recepcion} />
       </div>
     </>
@@ -83,6 +88,38 @@ function Entrada({
         tipo === 'number' ? 'text-right tabular-nums' : ''
       }`}
     />
+  )
+}
+
+/**
+ * Una lista corta y cerrada. Es un <select> y no botones porque son atributos de una
+ * fila entre veinte: tres botones por fila serían sesenta cosas apretables compitiendo
+ * con los nombres, que es lo que se vino a leer.
+ */
+function Elegir({
+  valor,
+  alCambiar,
+  etiqueta,
+  opciones,
+}: {
+  valor: string
+  alCambiar: (v: string) => void
+  etiqueta: string
+  opciones: { clave: string; nombre: string }[]
+}) {
+  return (
+    <select
+      value={valor}
+      aria-label={etiqueta}
+      onChange={(e) => alCambiar(e.target.value)}
+      className="min-w-0 rounded-md border border-eje bg-superficie px-2 py-1.5 text-[13px] text-tinta"
+    >
+      {opciones.map((o) => (
+        <option key={o.clave} value={o.clave}>
+          {o.nombre}
+        </option>
+      ))}
+    </select>
   )
 }
 
@@ -137,7 +174,14 @@ function Fila({
           Cambiarle el nombre a alguien con 400 registros reescribe cómo se lee todo ese
           historial. Con 0, es un placeholder y no hay nada que perder. */}
       <span className="cifras w-24 text-right text-[12.5px] whitespace-nowrap text-tinta-suave">
-        {usos ? `${num(usos)} ${sustantivo}` : 'sin uso'}
+        {/* El singular se saca quitando la s final. Alcanza para los cinco sustantivos
+            que usa esta pantalla —registros, entregas, pedidos, tinas, pallets— y es un
+            no-op en cualquier palabra que no termine en s, así que agregar otro no lo
+            rompe. "1 tinas" es chico, pero es lo que distingue una pantalla terminada de
+            una que se armó con lo que había. */}
+        {usos
+          ? `${num(usos)} ${usos === 1 ? sustantivo.replace(/s$/, '') : sustantivo}`
+          : 'sin uso'}
       </span>
 
       {/* Deshabilitado mientras no haya nada que guardar, en vez de un cartel de "sin
@@ -712,6 +756,452 @@ function FilaMarca({ marca: m }: { marca: MarcaMaestro }) {
         <input type="checkbox" checked={propia} onChange={(e) => setPropia(e.target.checked)} />
         propia
       </label>
+    </Fila>
+  )
+}
+
+// ---------------------------------------------------------------- quesos
+
+const PASTAS = [
+  { clave: 'blando', nombre: 'Blando' },
+  { clave: 'semiduro', nombre: 'Semiduro' },
+  { clave: 'duro', nombre: 'Duro' },
+]
+
+/** Los tres tildes que definen por dónde pasa un queso, juntos en un solo tipo. */
+interface Circuito {
+  se_envasa: boolean
+  pasa_por_sal: boolean
+  madura_antes_de_envasar: boolean
+}
+
+/**
+ * El recorrido que implican los tildes, escrito.
+ *
+ * Son preguntas independientes y eso se presta a elegir mal: nadie tiene por qué saber
+ * de memoria que destildar "pasa por sal" hace que la tina quede lista para envasar
+ * apenas se produce, ni que el pategrás dice que sí a las dos. Escribir el circuito que
+ * queda es la diferencia entre marcar casilleros y entender qué se está cambiando.
+ */
+function recorrido(c: Circuito) {
+  const pasos = ['Producción']
+  if (c.pasa_por_sal) pasos.push('saladero')
+  if (c.madura_antes_de_envasar) pasos.push('cámara')
+  // Sin envasado el recorrido TERMINA, no sigue de largo: el sardo sale de cámara y ya
+  // está. Es también lo que se vería en un queso de masa que se consume adentro, y que
+  // después de producirse no aparece en ninguna pantalla más.
+  pasos.push(c.se_envasa ? 'envasado' : 'queda terminado')
+  return pasos.join(' → ')
+}
+
+function Tilde({
+  marcado,
+  alCambiar,
+  etiqueta,
+  ayuda,
+}: {
+  marcado: boolean
+  alCambiar: (v: boolean) => void
+  etiqueta: string
+  ayuda: string
+}) {
+  return (
+    <label
+      title={ayuda}
+      className="flex items-center gap-1.5 text-[12.5px] whitespace-nowrap text-tinta-2"
+    >
+      <input type="checkbox" checked={marcado} onChange={(e) => alCambiar(e.target.checked)} />
+      {etiqueta}
+    </label>
+  )
+}
+
+function Tildes({
+  valor,
+  alCambiar,
+  nombre,
+}: {
+  valor: Circuito
+  alCambiar: (v: Circuito) => void
+  nombre: string
+}) {
+  const poner = (campo: keyof Circuito) => (v: boolean) => alCambiar({ ...valor, [campo]: v })
+
+  return (
+    <span className="flex flex-wrap items-center gap-3">
+      <Tilde
+        marcado={valor.pasa_por_sal}
+        alCambiar={poner('pasa_por_sal')}
+        etiqueta="pasa por sal"
+        ayuda={`Si no, la tina de ${nombre} no aparece en el saladero y queda lista para envasar apenas se produce`}
+      />
+      <Tilde
+        marcado={valor.madura_antes_de_envasar}
+        alCambiar={poner('madura_antes_de_envasar')}
+        etiqueta="madura antes de envasar"
+        ayuda="Va a cámara desnudo y recién al salir se puede envasar. No es lo mismo que madurar: el cremoso madura, pero después de envasado"
+      />
+      <Tilde
+        marcado={valor.se_envasa}
+        alCambiar={poner('se_envasa')}
+        etiqueta="se envasa"
+        ayuda="El sardo no: sale de cámara y ya está terminado"
+      />
+    </span>
+  )
+}
+
+function Quesos({ quesos }: { quesos: QuesoMaestro[] }) {
+  const crear = useCrearMaestro()
+  const [nombre, setNombre] = useState('')
+  const [pasta, setPasta] = useState('blando')
+  // Lo mismo que hace el servidor cuando no se le dice nada: el queso más común de la
+  // casa. El que no pasa por sal es la excepción y se destilda a propósito.
+  const [circuito, setCircuito] = useState<Circuito>({
+    se_envasa: true,
+    pasa_por_sal: true,
+    madura_antes_de_envasar: false,
+  })
+
+  return (
+    <Panel
+      titulo="Quesos"
+      nota="Qué se produce en quesería y por dónde pasa. Los días de cámara se cargan en “Días de maduración”, no acá"
+    >
+      <ul className="flex flex-col">
+        {quesos.map((q) => (
+          <FilaQueso key={q.id} queso={q} />
+        ))}
+      </ul>
+      <Alta
+        titulo="Agregar queso"
+        crear={crear}
+        puedeCrear={nombre.trim().length > 0}
+        alCrear={() =>
+          crear.mutate(
+            { tipo: 'tipos_queso', datos: { nombre: nombre.trim(), familia: pasta, ...circuito } },
+            {
+              onSuccess: () => {
+                setNombre('')
+                setPasta('blando')
+                setCircuito({ se_envasa: true, pasa_por_sal: true, madura_antes_de_envasar: false })
+              },
+            },
+          )
+        }
+      >
+        <Entrada valor={nombre} alCambiar={setNombre} etiqueta="Nombre del queso" ancho="w-56" placeholder="Nombre" />
+        <Elegir valor={pasta} alCambiar={setPasta} etiqueta="Pasta del queso nuevo" opciones={PASTAS} />
+        <Tildes valor={circuito} alCambiar={setCircuito} nombre="ese queso" />
+        <span className="text-[12px] whitespace-nowrap text-tinta-suave">{recorrido(circuito)}</span>
+      </Alta>
+    </Panel>
+  )
+}
+
+function FilaQueso({ queso: q }: { queso: QuesoMaestro }) {
+  const [nombre, setNombre] = useState(q.nombre)
+  const [pasta, setPasta] = useState(q.familia)
+  const [circuito, setCircuito] = useState<Circuito>({
+    se_envasa: Boolean(q.se_envasa),
+    pasa_por_sal: Boolean(q.pasa_por_sal),
+    madura_antes_de_envasar: Boolean(q.madura_antes_de_envasar),
+  })
+
+  const guardado: Circuito = {
+    se_envasa: Boolean(q.se_envasa),
+    pasa_por_sal: Boolean(q.pasa_por_sal),
+    madura_antes_de_envasar: Boolean(q.madura_antes_de_envasar),
+  }
+  const igualCircuito = (Object.keys(guardado) as (keyof Circuito)[]).every(
+    (k) => circuito[k] === guardado[k],
+  )
+  const cambio =
+    (nombre.trim() !== q.nombre || pasta !== q.familia || !igualCircuito) &&
+    nombre.trim().length > 0
+
+  return (
+    <Fila
+      tipo="tipos_queso"
+      id={q.id}
+      activo={Boolean(q.activo)}
+      usos={q.usos}
+      sustantivo="tinas"
+      puedeGuardar={cambio}
+      alGuardar={(editar, avisar) =>
+        cambio &&
+        editar.mutate(
+          {
+            tipo: 'tipos_queso',
+            id: q.id,
+            datos: { nombre: nombre.trim(), familia: pasta, ...circuito },
+          },
+          { onSuccess: () => avisar('guardado') },
+        )
+      }
+    >
+      <Entrada valor={nombre} alCambiar={setNombre} etiqueta={`Nombre de ${q.nombre}`} ancho="w-56" />
+      <Elegir valor={pasta} alCambiar={setPasta} etiqueta={`Pasta de ${q.nombre}`} opciones={PASTAS} />
+      <Tildes valor={circuito} alCambiar={setCircuito} nombre={q.nombre} />
+      {/* Un renglón propio abajo, y no una columna más.
+          Con los tres tildes al lado, el recorrido no entraba y empujaba a "Guardar"
+          solo a una segunda línea en TODAS las filas, con lugar libre al costado. Como
+          además es una consecuencia de lo de arriba y no otro campo para editar, leerlo
+          debajo es lo que corresponde.
+          `order-last` y no moverlo en el código: los controles de la fila tienen que ir
+          juntos para quien navega con teclado, y el que llega acá ya terminó de elegir.
+          Se pinta con lo que hay en los tildes AHORA y no con lo guardado: la idea es
+          ver a dónde va a ir el queso antes de apretar Guardar. */}
+      <span className="order-last basis-full text-[12px] text-tinta-suave">
+        {recorrido(circuito)}
+      </span>
+    </Fila>
+  )
+}
+
+// ---------------------------------------------------------------- productos
+
+const PRESENTACIONES = [
+  { clave: 'bin', nombre: 'Bin' },
+  { clave: 'caja', nombre: 'Caja de potes' },
+]
+
+const FAMILIAS_PRODUCTO = [
+  { clave: 'leche', nombre: 'Leche', sustantivo: 'pallets' },
+  { clave: 'yogur', nombre: 'Yogur', sustantivo: 'registros' },
+]
+
+function Productos({
+  productos,
+  marcas,
+}: {
+  productos: ProductoMaestro[]
+  marcas: MarcaMaestro[]
+}) {
+  return (
+    <Panel
+      titulo="Productos"
+      nota="Lo que se elige en la tablet de lechería y en la de yogur. Las equivalencias —unidades por bin, kilos por unidad, litros por pallet— se cargan en “Envases”"
+    >
+      <div className="flex flex-col gap-5">
+        {FAMILIAS_PRODUCTO.map((f) => (
+          <FamiliaProductos
+            key={f.clave}
+            familia={f}
+            productos={productos.filter((p) => p.familia === f.clave)}
+            // Sólo las marcas que producen esa familia y siguen en uso: ofrecer Obenac
+            // para un yogur sería ofrecer algo que la tablet después no va a mostrar.
+            marcas={marcas.filter((m) => m.activo && m.familias.includes(f.clave))}
+            // Y además todas, para las filas: un producto puede estar apuntando a una
+            // marca que se dio de baja, y esa fila tiene que poder decir cuál es.
+            todasLasMarcas={marcas}
+          />
+        ))}
+      </div>
+    </Panel>
+  )
+}
+
+function FamiliaProductos({
+  familia,
+  productos,
+  marcas,
+  todasLasMarcas,
+}: {
+  familia: { clave: string; nombre: string; sustantivo: string }
+  productos: ProductoMaestro[]
+  marcas: MarcaMaestro[]
+  todasLasMarcas: MarcaMaestro[]
+}) {
+  const crear = useCrearMaestro()
+  const [nombre, setNombre] = useState('')
+  const [presentacion, setPresentacion] = useState('bin')
+  const [marca, setMarca] = useState('')
+  const esYogur = familia.clave === 'yogur'
+
+  return (
+    <section>
+      <h3 className="mb-1 text-[12px] font-bold tracking-wide text-tinta-suave uppercase">
+        {familia.nombre}
+        <span className="ml-1.5 font-normal">({productos.filter((p) => p.activo).length})</span>
+      </h3>
+
+      {productos.length ? (
+        <ul className="flex flex-col">
+          {productos.map((p) => (
+            <FilaProducto
+              key={p.id}
+              producto={p}
+              marcas={marcas}
+              todasLasMarcas={todasLasMarcas}
+              sustantivo={familia.sustantivo}
+            />
+          ))}
+        </ul>
+      ) : (
+        <p className="py-2 text-[13px] text-tinta-suave">Nada cargado todavía.</p>
+      )}
+
+      <Alta
+        titulo={`Agregar producto de ${familia.nombre.toLowerCase()}`}
+        crear={crear}
+        puedeCrear={nombre.trim().length > 0}
+        alCrear={() =>
+          crear.mutate(
+            {
+              tipo: 'productos',
+              datos: {
+                nombre: nombre.trim(),
+                familia: familia.clave,
+                presentacion,
+                marca_id: marca === '' ? null : Number(marca),
+              },
+            },
+            {
+              onSuccess: () => {
+                setNombre('')
+                setPresentacion('bin')
+                setMarca('')
+              },
+            },
+          )
+        }
+      >
+        <Entrada
+          valor={nombre}
+          alCambiar={setNombre}
+          etiqueta={`Nombre del producto de ${familia.nombre.toLowerCase()}`}
+          ancho="w-64"
+          placeholder="Nombre"
+        />
+        {/* Sólo en yogur: en leche el formato lo elige el operario en cada pallet, así
+            que una presentación acá sería una opción que no cambia nada. */}
+        {esYogur && (
+          <Elegir
+            valor={presentacion}
+            alCambiar={setPresentacion}
+            etiqueta="Cómo se cuenta el producto nuevo"
+            opciones={PRESENTACIONES}
+          />
+        )}
+        <ElegirMarca
+          valor={marca}
+          alCambiar={setMarca}
+          marcas={marcas}
+          // Un producto que se está creando no tiene marca guardada todavía.
+          actual={undefined}
+          etiqueta="Marca del producto nuevo"
+        />
+      </Alta>
+    </section>
+  )
+}
+
+function ElegirMarca({
+  valor,
+  alCambiar,
+  marcas,
+  etiqueta,
+  // La marca que el producto tiene guardada, si no está entre las elegibles. Pasa de
+  // verdad: una marca que se dio de baja desaparece de la lista, pero los productos que
+  // la usaban siguen apuntándola. Sin esta opción el desplegable mostraría "Todas las
+  // marcas" mientras el producto tiene una, que es mentirle al que vino a mirar.
+  actual,
+}: {
+  valor: string
+  alCambiar: (v: string) => void
+  marcas: MarcaMaestro[]
+  etiqueta: string
+  actual: MarcaMaestro | undefined
+}) {
+  const huerfana = actual && !marcas.some((m) => m.id === actual.id)
+
+  return (
+    <Elegir
+      valor={valor}
+      alCambiar={alCambiar}
+      etiqueta={etiqueta}
+      // Vacío NO es "falta elegir": es "lo hacen todas", que es el caso normal. Decirlo
+      // con todas las letras evita que alguien elija una marca sólo para no dejar el
+      // campo en blanco, y termine escondiendo el producto de las otras dos.
+      opciones={[
+        { clave: '', nombre: 'Todas las marcas' },
+        ...marcas.map((m) => ({ clave: String(m.id), nombre: m.nombre })),
+        ...(huerfana ? [{ clave: String(actual.id), nombre: `${actual.nombre} (de baja)` }] : []),
+      ]}
+    />
+  )
+}
+
+function FilaProducto({
+  producto: p,
+  marcas,
+  todasLasMarcas,
+  sustantivo,
+}: {
+  producto: ProductoMaestro
+  marcas: MarcaMaestro[]
+  todasLasMarcas: MarcaMaestro[]
+  sustantivo: string
+}) {
+  const [nombre, setNombre] = useState(p.nombre)
+  const [presentacion, setPresentacion] = useState(p.presentacion)
+  const [marca, setMarca] = useState(p.marca_id === null ? '' : String(p.marca_id))
+  const esYogur = p.familia === 'yogur'
+  const marcaGuardada = p.marca_id === null ? '' : String(p.marca_id)
+
+  const cambio =
+    (nombre.trim() !== p.nombre || presentacion !== p.presentacion || marca !== marcaGuardada) &&
+    nombre.trim().length > 0
+
+  return (
+    <Fila
+      tipo="productos"
+      id={p.id}
+      activo={Boolean(p.activo)}
+      usos={p.usos}
+      sustantivo={sustantivo}
+      puedeGuardar={cambio}
+      alGuardar={(editar, avisar) =>
+        cambio &&
+        editar.mutate(
+          {
+            tipo: 'productos',
+            id: p.id,
+            datos: {
+              nombre: nombre.trim(),
+              presentacion,
+              marca_id: marca === '' ? null : Number(marca),
+            },
+          },
+          { onSuccess: () => avisar('guardado') },
+        )
+      }
+    >
+      <Entrada valor={nombre} alCambiar={setNombre} etiqueta={`Nombre de ${p.nombre}`} ancho="w-64" />
+      {esYogur && (
+        <Elegir
+          valor={presentacion}
+          alCambiar={setPresentacion}
+          etiqueta={`Cómo se cuenta ${p.nombre}`}
+          opciones={PRESENTACIONES}
+        />
+      )}
+      <ElegirMarca
+        valor={marca}
+        alCambiar={setMarca}
+        marcas={marcas}
+        actual={todasLasMarcas.find((m) => m.id === p.marca_id)}
+        etiqueta={`Marca de ${p.nombre}`}
+      />
+      {/* Un producto de yogur sin equivalencia se puede registrar igual, pero sus bins
+          no suman kilos en ningún reporte. Decirlo acá —donde se acaba de crear— es la
+          única forma de que no pase desapercibido hasta que falte el número. */}
+      {esYogur && !p.kilos_por_unidad && (
+        <Link to="/envases" className="text-[12px] text-alerta underline underline-offset-2">
+          sin kilos por unidad
+        </Link>
+      )}
     </Fila>
   )
 }

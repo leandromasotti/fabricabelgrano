@@ -1,4 +1,4 @@
-// ABM de los datos maestros: operarios, clientes, tambos y marcas.
+// ABM de los datos maestros: operarios, clientes, tambos, marcas, quesos y productos.
 //
 // Hasta ahora agregar un operario o un cliente necesitaba un desarrollador con una
 // terminal abierta. Eso convierte en un pedido por chat lo que debería ser un minuto de
@@ -14,6 +14,14 @@
 // mapa. Es lo que hace que un handler genérico no sea una puerta de entrada.
 
 const FAMILIAS = ['leche', 'yogur']
+
+// La pasta del queso. Es una etiqueta para agrupar y ordenar, no un circuito: por dónde
+// pasa cada queso lo deciden `pasa_por_sal` y `madura_antes_de_envasar`, que son otra
+// cosa. Un blando puede pasar por sal y otro no.
+const PASTAS = ['blando', 'semiduro', 'duro']
+
+// Cómo se cuenta el yogur: de a bin, o por cajas de potes.
+const PRESENTACIONES = ['bin', 'caja']
 
 export const SECTORES = [
   { clave: 'lecheria', nombre: 'Lechería' },
@@ -181,6 +189,144 @@ export const MAESTROS = {
     borrarFamilias: 'DELETE FROM marcas_familias WHERE marca_id = ?',
     agregarFamilia: 'INSERT INTO marcas_familias (marca_id, familia) VALUES (?, ?)',
   },
+
+  // Los quesos que la fábrica produce, con su circuito por la planta.
+  //
+  // Hasta ahora esta tabla sólo se tocaba por migración: dar de alta un queso nuevo —la
+  // masa de la mozzarella, sin ir más lejos— era un pedido por chat y un desarrollador
+  // con una terminal abierta. Peor todavía, los dos tildes del circuito no se podían
+  // cambiar desde ningún lado, así que un queso que no pasa por sal necesitaba que
+  // alguien editara la base a mano.
+  //
+  // LOS DÍAS DE CÁMARA NO SE EDITAN ACÁ. Tienen su propia pantalla, que muestra los tres
+  // umbrales con cuántas tinas los están esperando. Acá va lo que define al queso y por
+  // dónde pasa; allá, cuánto tarda.
+  tipos_queso: {
+    etiqueta: 'queso',
+    listar: `
+      SELECT q.id, q.nombre, q.familia, q.se_envasa, q.pasa_por_sal,
+             q.madura_antes_de_envasar, q.madura, q.activo, q.orden,
+             (SELECT COUNT(*) FROM tinas t WHERE t.tipo_queso_id = q.id AND t.anulado = 0) AS usos
+        FROM tipos_queso q
+       ORDER BY q.orden, q.nombre
+    `,
+    leer(cuerpo, actual) {
+      const nombre = texto(cuerpo?.nombre) || actual?.nombre
+      if (!nombre) return { error: 'falta el nombre' }
+      if (nombre.length > 60) return { error: 'nombre demasiado largo' }
+      const familia = texto(cuerpo?.familia) || actual?.familia
+      if (!PASTAS.includes(familia)) return { error: 'pasta inválida' }
+
+      // Los tres tildes del circuito. Un alta sin decir nada queda como el queso más
+      // común de la casa —se envasa y pasa por sal— porque es lo que menos sorprende:
+      // el que no pasa por sal es la excepción y se destilda a propósito.
+      const bandera = (clave, porDefecto) =>
+        cuerpo?.[clave] === undefined
+          ? actual
+            ? Boolean(actual[clave])
+            : porDefecto
+          : Boolean(cuerpo[clave])
+
+      return {
+        valores: {
+          nombre,
+          familia,
+          se_envasa: bandera('se_envasa', true),
+          // Las dos preguntas del circuito son INDEPENDIENTES y pueden ser las dos que
+          // sí: el pategrás sale de sal y recién después va a cámara. Por eso son dos
+          // tildes y no una lista de tres opciones. Ver docs/12-circuitos-del-queso.md.
+          pasa_por_sal: bandera('pasa_por_sal', true),
+          madura_antes_de_envasar: bandera('madura_antes_de_envasar', false),
+        },
+      }
+    },
+    duplicado: 'SELECT id FROM tipos_queso WHERE nombre = @nombre',
+    insertar: `
+      INSERT INTO tipos_queso
+        (nombre, familia, se_envasa, pasa_por_sal, madura_antes_de_envasar, activo, orden)
+      VALUES
+        (@nombre, @familia, @se_envasa, @pasa_por_sal, @madura_antes_de_envasar, true, @orden)
+    `,
+    // `madura` y los días quedan afuera a propósito: los maneja la otra pantalla y este
+    // UPDATE no los puede pisar sin querer.
+    actualizar: `
+      UPDATE tipos_queso
+         SET nombre = @nombre, familia = @familia, se_envasa = @se_envasa,
+             pasa_por_sal = @pasa_por_sal, madura_antes_de_envasar = @madura_antes_de_envasar
+       WHERE id = @id
+    `,
+    maxOrden: 'SELECT COALESCE(MAX(orden), 0) AS n FROM tipos_queso',
+  },
+
+  // Lo que se produce en lechería y en la sala de yogur. La leche y el yogur comparten
+  // tabla porque son la misma pregunta —qué se está haciendo— pero `familia` decide en
+  // cuál de las dos tablas de registro termina lo que se carga.
+  //
+  // EL FORMATO NO SE EDITA ACÁ. Las unidades por bin y los kilos por unidad viven en la
+  // pantalla de envases, junto a las equivalencias de los pallets, y ahí se ve cuántos
+  // registros quedarían mal si se cambian. Un producto nuevo nace sin formato y aparece
+  // allá para completar, que es exactamente lo que tiene que pasar.
+  productos: {
+    etiqueta: 'producto',
+    listar: `
+      SELECT p.id, p.nombre, p.familia, p.presentacion, p.marca_id, p.activo, p.orden,
+             p.unidades_por_bin, p.kilos_por_unidad, p.datos_provisorios,
+             (SELECT COUNT(*) FROM registros_pallet x WHERE x.producto_id = p.id AND x.anulado = 0)
+           + (SELECT COUNT(*) FROM registros_yogur  x WHERE x.producto_id = p.id AND x.anulado = 0)
+             AS usos
+        FROM productos p
+       ORDER BY p.familia, p.orden, p.nombre
+    `,
+    leer(cuerpo, actual) {
+      const nombre = texto(cuerpo?.nombre) || actual?.nombre
+      if (!nombre) return { error: 'falta el nombre' }
+      if (nombre.length > 80) return { error: 'nombre demasiado largo' }
+
+      // LA FAMILIA NO SE CAMBIA DESPUÉS DEL ALTA, y por eso se lee de lo guardado y no
+      // del cuerpo. Un producto de leche con pallets encima que pasa a yogur deja ese
+      // historial en `registros_pallet`, donde la pantalla de yogur no lo ve nunca más:
+      // el producto cambia de lado y sus registros no. Si hace falta, se da de baja el
+      // viejo y se crea el de la otra familia.
+      const familia = actual ? actual.familia : texto(cuerpo?.familia)
+      if (!FAMILIAS.includes(familia)) return { error: 'familia inválida' }
+
+      // Bin o caja: cómo lo cuenta el operario. Un bebible sale de a bin; un pote se
+      // cuenta por cajas. En leche no cambia nada —el pallet elige su envase— así que se
+      // fuerza el valor por defecto en vez de guardar una elección que nadie va a mirar.
+      const presentacion =
+        familia === 'yogur'
+          ? texto(cuerpo?.presentacion) || actual?.presentacion || 'bin'
+          : 'bin'
+      if (!PRESENTACIONES.includes(presentacion)) return { error: 'presentación inválida' }
+
+      // Vacío = lo hacen todas las marcas de su familia, que es el caso de los bebibles.
+      // Con marca, sólo esa: los potes son sólo de la marca propia.
+      const crudo = cuerpo?.marca_id === undefined ? actual?.marca_id ?? null : cuerpo.marca_id
+      const marca_id = crudo === null || crudo === '' ? null : Number(crudo)
+      if (marca_id !== null && (!Number.isInteger(marca_id) || marca_id < 1)) {
+        return { error: 'marca inválida' }
+      }
+
+      return { valores: { nombre, familia, presentacion, marca_id } }
+    },
+    // La marca tiene que existir, y eso no lo puede comprobar `leer`, que es sincrónico
+    // y no toca la base. Sin esto una marca inventada sale por la clave foránea, que
+    // termina en un 500 sin explicación en vez de un "marca inexistente".
+    referencias: [{ campo: 'marca_id', tabla: 'marcas', etiqueta: 'marca' }],
+    duplicado: 'SELECT id FROM productos WHERE nombre = @nombre AND familia = @familia',
+    insertar: `
+      INSERT INTO productos (nombre, familia, presentacion, marca_id, activo, orden)
+      VALUES (@nombre, @familia, @presentacion, @marca_id, true, @orden)
+    `,
+    // Sin `familia`: que no esté en el UPDATE es lo que hace que la regla de arriba no
+    // dependa de que nadie se olvide.
+    actualizar: `
+      UPDATE productos
+         SET nombre = @nombre, presentacion = @presentacion, marca_id = @marca_id
+       WHERE id = @id
+    `,
+    maxOrden: 'SELECT COALESCE(MAX(orden), 0) AS n FROM productos WHERE familia = @familia',
+  },
 }
 
 export function montarMaestros(app, db) {
@@ -194,6 +340,12 @@ export function montarMaestros(app, db) {
       maxOrden: db.prepare(def.maxOrden),
       uno: db.prepare(`SELECT * FROM ${tipo} WHERE id = ?`),
       visibilidad: db.prepare(`UPDATE ${tipo} SET activo = @activo, orden = @orden WHERE id = @id`),
+      referencias: Object.fromEntries(
+        (def.referencias ?? []).map((r) => [
+          r.campo,
+          db.prepare(`SELECT id FROM ${r.tabla} WHERE id = ?`),
+        ])
+      ),
       ...(def.familiasDe
         ? {
             familiasDe: db.prepare(def.familiasDe),
@@ -226,6 +378,20 @@ export function montarMaestros(app, db) {
     )
   }
 
+  /**
+   * Las validaciones que necesitan la base. `leer` es sincrónico y no la toca a
+   * propósito —es lo que lo mantiene declarativo y testeable—, así que lo que hay que
+   * ir a buscar se comprueba acá. Devuelve el mensaje de error, o null si está todo.
+   */
+  async function referenciasRotas(tipo, valores) {
+    for (const r of MAESTROS[tipo].referencias ?? []) {
+      const id = valores[r.campo]
+      if (id === null || id === undefined) continue
+      if (!(await q[tipo].referencias[r.campo].get(id))) return `${r.etiqueta} inexistente`
+    }
+    return null
+  }
+
   async function guardarFamilias(tipo, id, familias) {
     if (!familias || !MAESTROS[tipo].familiasDe) return
     await q[tipo].borrarFamilias.run(id)
@@ -247,6 +413,9 @@ export function montarMaestros(app, db) {
 
     const leido = def.leer(req.body, null)
     if (leido.error) return res.status(400).json({ error: leido.error })
+
+    const roto = await referenciasRotas(tipo, leido.valores)
+    if (roto) return res.status(400).json({ error: roto })
 
     if (await q[tipo].duplicado.get(leido.valores)) {
       return res.status(409).json({ error: `ya existe ese ${def.etiqueta}` })
@@ -271,6 +440,9 @@ export function montarMaestros(app, db) {
 
     const leido = def.leer(req.body, actual)
     if (leido.error) return res.status(400).json({ error: leido.error })
+
+    const roto = await referenciasRotas(tipo, leido.valores)
+    if (roto) return res.status(400).json({ error: roto })
 
     const choque = await q[tipo].duplicado.get(leido.valores)
     if (choque && choque.id !== id) {

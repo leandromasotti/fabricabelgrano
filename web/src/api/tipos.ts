@@ -404,7 +404,7 @@ export interface Sector {
   nombre: string
 }
 
-/** Lo común a los cuatro maestros: nada se borra, se da de baja. */
+/** Lo común a todos los maestros: nada se borra, se da de baja. */
 interface Maestro {
   id: number
   activo: BoolApi
@@ -437,6 +437,33 @@ export interface MarcaMaestro extends Maestro {
   familias: string[]
 }
 
+export interface QuesoMaestro extends Maestro {
+  nombre: string
+  /** La pasta: blando | semiduro | duro. Agrupa y ordena; no decide el circuito. */
+  familia: string
+  /** El sardo no se envasa: sale de cámara y ya está. */
+  se_envasa: BoolApi
+  /** Las dos preguntas del circuito, independientes entre sí: el pategrás dice sí a las dos. */
+  pasa_por_sal: BoolApi
+  madura_antes_de_envasar: BoolApi
+  /** Madura DESPUÉS de envasarse, así que no bloquea nada. Se edita en días de cámara. */
+  madura: BoolApi
+}
+
+export interface ProductoMaestro extends Maestro {
+  nombre: string
+  /** leche | yogur. Decide en qué tabla termina lo que se carga, y no se cambia. */
+  familia: string
+  /** bin | caja: cómo lo cuenta el operario. Sólo significa algo en yogur. */
+  presentacion: string
+  /** null = lo hacen todas las marcas de su familia. */
+  marca_id: number | null
+  /** El formato se carga en la pantalla de envases; acá sólo se muestra si falta. */
+  unidades_por_bin: number | null
+  kilos_por_unidad: number | null
+  datos_provisorios: BoolApi
+}
+
 export interface Maestros {
   sectores: Sector[]
   operarios: OperarioMaestro[]
@@ -444,6 +471,15 @@ export interface Maestros {
   motivos_recepcion: ClienteMaestro[]
   tambos: TamboMaestro[]
   marcas: MarcaMaestro[]
+  tipos_queso: QuesoMaestro[]
+  productos: ProductoMaestro[]
 }
 
-export type TipoMaestro = 'operarios' | 'clientes' | 'tambos' | 'marcas' | 'motivos_recepcion'
+export type TipoMaestro =
+  | 'operarios'
+  | 'clientes'
+  | 'tambos'
+  | 'marcas'
+  | 'motivos_recepcion'
+  | 'tipos_queso'
+  | 'productos'
