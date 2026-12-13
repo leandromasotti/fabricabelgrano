@@ -301,6 +301,9 @@ export interface FilaTambo {
   litros: number
   temp_promedio: number | null
   temp_maxima: number | null
+  /** Acidez en grados Dornic. Null cuando ninguna entrega del período se midió. */
+  acidez_promedio: number | null
+  acidez_maxima: number | null
   primera: string
   ultima: string
 }
@@ -315,6 +318,8 @@ export interface EntregaLeche {
   ocasional: boolean
   litros: number
   temperatura: number | null
+  /** Grados Dornic. Null es "no se midió", que NO es lo mismo que cero. */
+  acidez: number | null
   remito: string | null
   /** De la lista corta y configurable: "Cortada", "Con olor"… Casi siempre null. */
   motivo: string | null

@@ -110,6 +110,28 @@ h1 {
   margin: 0;
 }
 
+/* Lo que aclara que un paso se puede saltear. Va dentro de la pregunta y en tono menor:
+   si pesara lo mismo que la pregunta, el operario lo leería como parte de lo que hay que
+   hacer. --texto-tenue, que ya pasa el contraste contra el fondo de los pasos. */
+.pregunta .opcional {
+  display: block;
+  font-size: 16px;
+  font-weight: 400;
+  color: var(--texto-tenue);
+  margin-top: 4px;
+}
+
+/* El aviso de acidez alta. No bloquea nada: se registra igual y queda marcado. */
+.aviso-acidez {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 700;
+  letter-spacing: 1px;
+  color: var(--alerta);
+}
+
+.aviso-acidez[hidden] { display: none; }
+
 /* ------------------------------------------------------------ botones */
 
 .opciones {

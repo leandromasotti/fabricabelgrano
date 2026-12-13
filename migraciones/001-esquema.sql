@@ -222,6 +222,9 @@ CREATE TABLE recepciones (
   tambo_id      INTEGER     NOT NULL REFERENCES tambos(id),
   litros        INTEGER     NOT NULL,
   temperatura   NUMERIC(4,1),
+  -- Acidez en GRADOS DORNIC. Leche fresca da 14-18; arriba de 18 se observa o se
+  -- rechaza. Opcional: no todas las entregas se miden, y no medir no es medir cero.
+  acidez        NUMERIC(4,1),
   remito        TEXT,
   -- Qué tuvo de raro esta entrega. Las dos opcionales y casi siempre vacías: la leche
   -- que llega bien es la enorme mayoría. Por eso se cargan DESPUÉS de registrar, y el
@@ -233,7 +236,11 @@ CREATE TABLE recepciones (
   -- El rango no es validación de tipo: atrapa el cero de más o de menos antes de
   -- que entre en una liquidación a un tambo.
   CONSTRAINT litros_razonables CHECK (litros BETWEEN 50 AND 60000),
-  CONSTRAINT temperatura_razonable CHECK (temperatura IS NULL OR temperatura BETWEEN 0 AND 40)
+  CONSTRAINT temperatura_razonable CHECK (temperatura IS NULL OR temperatura BETWEEN 0 AND 40),
+  -- 5 a 50 no es "acidez normal", es el rango en que el número puede ser cierto: leche
+  -- cortada da 30 y pico y tiene que poder registrarse. Lo que atrapa es el 160 tecleado
+  -- por 16,0.
+  CONSTRAINT acidez_razonable CHECK (acidez IS NULL OR acidez BETWEEN 5 AND 50)
 );
 
 CREATE INDEX ON recepciones (dia_local(fecha_hora));

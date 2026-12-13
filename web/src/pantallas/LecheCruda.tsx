@@ -22,8 +22,11 @@ const etiquetaPreset = (d: number) => (d === 1 ? 'Hoy' : `${d} días`)
  * mirarla. Falta el límite real de la fábrica.
  */
 const TEMP_ALTA = 8
+// Grados Dornic: leche fresca da 14-18. Mismo umbral que la tablet de recepción.
+const ACIDEZ_ALTA = 18
 
 const grados = (t: number | null) => (t == null ? '—' : `${decimal(t)} °C`)
+const dornic = (a: number | null) => (a == null ? '—' : `${decimal(a)} °D`)
 
 export function LecheCruda() {
   const [desde, setDesde] = useState(() => diasAtras(29))
@@ -218,6 +221,18 @@ const COLUMNAS_TAMBO: Columna<FilaTambo>[] = [
       </span>
     ),
   },
+  {
+    // Igual que con la temperatura, acá importa el pico y no el promedio: un tambo que
+    // entrega bien casi siempre y manda una cortada queda igual que uno mediocre
+    // constante si sólo se mira el promedio.
+    titulo: 'Acidez máx.',
+    num: true,
+    celda: (r) => (
+      <span className={(r.acidez_maxima ?? 0) > ACIDEZ_ALTA ? 'font-bold text-alerta' : ''}>
+        {dornic(r.acidez_maxima)}
+      </span>
+    ),
+  },
   { titulo: 'Última entrega', celda: (r) => fechaCorta(r.ultima) },
 ]
 
@@ -246,6 +261,15 @@ const columnasDetalle = (
     celda: (r) => (
       <span className={(r.temperatura ?? 0) > TEMP_ALTA ? 'font-bold text-alerta' : ''}>
         {grados(r.temperatura)}
+      </span>
+    ),
+  },
+  {
+    titulo: 'Acidez',
+    num: true,
+    celda: (r) => (
+      <span className={(r.acidez ?? 0) > ACIDEZ_ALTA ? 'font-bold text-alerta' : ''}>
+        {dornic(r.acidez)}
       </span>
     ),
   },

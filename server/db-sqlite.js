@@ -448,6 +448,12 @@ agregarColumna('tipos_queso', 'dias_provisorios', 'INTEGER NOT NULL DEFAULT 1')
 agregarColumna('recepciones', 'motivo_id', 'INTEGER REFERENCES motivos_recepcion(id)')
 agregarColumna('recepciones', 'observacion', 'TEXT')
 
+// Acidez en GRADOS DORNIC (2026-12-12). Leche fresca da 14-18; arriba de 18 se observa.
+// El rango lo valida el servidor y no la base: SQLite no deja agregar un CHECK con
+// ALTER TABLE, y rehacer la tabla entera por esto seria cambiar una validacion por un
+// riesgo. En Postgres el CHECK si esta.
+agregarColumna('recepciones', 'acidez', 'REAL')
+
 agregarColumna('tipos_queso', 'pasa_por_sal', 'INTEGER NOT NULL DEFAULT 1')
 agregarColumna('tipos_queso', 'madura_antes_de_envasar', 'INTEGER NOT NULL DEFAULT 0')
 

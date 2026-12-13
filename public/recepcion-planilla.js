@@ -164,7 +164,11 @@ function celdaCargada(tambo, entrega) {
   const l = document.createElement('span')
   l.textContent = num(entrega.litros)
   const t = document.createElement('small')
-  t.textContent = entrega.temperatura != null ? `${String(entrega.temperatura).replace('.', ',')} °C` : '—'
+  const temp = entrega.temperatura != null ? `${String(entrega.temperatura).replace('.', ',')} °C` : '—'
+  // La acidez se muestra sólo si se midió. Agregar un "—" fijo por una columna que la
+  // mayoría de las celdas no tiene llenaría la planilla de guiones.
+  const acid = entrega.acidez != null ? ` · ${String(entrega.acidez).replace('.', ',')} °D` : ''
+  t.textContent = temp + acid
   b.append(l, t)
   b.title = `${hhmm(entrega.fecha_hora)}${entrega.motivo ? ` · ${entrega.motivo}` : ''}`
   b.onclick = () => abrirCelda(tambo, entrega)
@@ -283,6 +287,13 @@ async function guardar() {
     tambo_id: tambo.id,
     litros,
     temperatura,
+    // SE ARRASTRA LA ACIDEZ DE LA ENTREGA QUE SE ESTÁ CORRIGIENDO.
+    //
+    // Acá corregir es anular y volver a cargar, así que todo lo que no se mande se
+    // pierde. Esta pantalla todavía no tiene dónde teclear la acidez —se carga en la
+    // tablet de recepción—, y sin esta línea corregir los litros de una entrega le
+    // borraría el ensayo de laboratorio sin que nadie se entere.
+    acidez: entrega?.acidez ?? null,
     motivo_id: est.motivo?.id ?? null,
     observacion: est.nota || null,
     ...(est.dia ? { fecha_entrega: new Date(`${est.dia}T12:00:00`).toISOString() } : {}),

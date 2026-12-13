@@ -21,10 +21,13 @@ const VENTANA_DESHACER = 60
 // La leche debe llegar fría. Por encima de esto se resalta: es un control de calidad,
 // no un dato decorativo. Umbral provisorio — falta el límite real de la fábrica.
 const TEMP_ALTA = 8
+// Acidez en GRADOS DORNIC. Leche fresca da 14-18; por encima de 18 se observa o se
+// rechaza. Igual que la temperatura: se resalta, no se bloquea.
+const ACIDEZ_ALTA = 18
 
 const est = {
   operario: null, tambo: null,
-  litrosStr: '', tempStr: '',
+  litrosStr: '', tempStr: '', acidezStr: '',
   ultimo: null, timer: null,
   // Lo observado de la entrega que se acaba de registrar.
   motivo: null, nota: '',
@@ -53,7 +56,7 @@ const est = {
 // La lista de pasos, UNA sola vez. Estaba escrita en tres lugares y al agregar el paso
 // de fecha hubo que acordarse de los tres: justo el tipo de duplicado que se
 // desincroniza sin avisar.
-const PASOS = ['operario', 'tambo', 'fecha', 'litros', 'temperatura', 'listo', 'observacion', 'nota']
+const PASOS = ['operario', 'tambo', 'fecha', 'litros', 'temperatura', 'acidez', 'listo', 'observacion', 'nota']
 
 // A dónde vuelve cada paso. Explícito y no deducido del estado: antes el botón miraba si
 // había una temperatura tecleada para adivinar dónde estaba parado, y fallaba en los dos
@@ -63,9 +66,10 @@ const PASO_ANTERIOR = {
   fecha: 'tambo',
   litros: 'tambo',
   temperatura: 'litros',
+  acidez: 'temperatura',
 }
 
-const mostrar = hacerPasos(PASOS, ['litros', 'temperatura', 'observacion', 'nota'])
+const mostrar = hacerPasos(PASOS, ['litros', 'temperatura', 'acidez', 'observacion', 'nota'])
 
 const pasoActual = () => PASOS.find((p) => !$(`paso-${p}`).hidden)
 
@@ -74,7 +78,7 @@ const gradosDe = (str) => (Number(str || '0') / 10).toFixed(1).replace('.', ',')
 function irA(paso) {
   mostrar(paso)
   $('btn-reiniciar').hidden = paso !== 'tambo'
-  $('btn-volver').hidden = !['fecha', 'litros', 'temperatura', 'observacion', 'nota'].includes(paso)
+  $('btn-volver').hidden = !['fecha', 'litros', 'temperatura', 'acidez', 'observacion', 'nota'].includes(paso)
   pintarMigas([
     est.operario?.nombre,
     // El dia distinto de hoy tambien va en las migas: es parte de que se esta cargando.
@@ -98,6 +102,7 @@ function reiniciar(conservarOperario = false) {
   est.tambo = null
   est.litrosStr = ''
   est.tempStr = ''
+  est.acidezStr = ''
   if (!conservarOperario) est.operario = null
   irA(est.operario ? 'tambo' : 'operario')
 }
@@ -267,6 +272,29 @@ function teclaTemp(valor) {
   pintarTemp()
 }
 
+function pintarAcidez() {
+  const v = $('acidez-valor')
+  v.textContent = gradosDe(est.acidezStr)
+  v.classList.toggle('vacio', !est.acidezStr)
+  // EL BOTÓN NUNCA SE DESHABILITA, al revés que el de litros y el de temperatura.
+  //
+  // No toda entrega se mide: la acidez es un ensayo de laboratorio y la columna es
+  // opcional en la base. Si la tecla exigiera un número, el operario que no midió
+  // tendría que inventar uno para poder seguir, y un 15,0 inventado es peor que un
+  // vacío honesto — el vacío se ve, el inventado no.
+  const aviso = $('acidez-aviso')
+  const v10 = Number(est.acidezStr || 0) / 10
+  aviso.hidden = !est.acidezStr || v10 <= ACIDEZ_ALTA
+}
+
+function teclaAcidez(valor) {
+  // 3 dígitos = hasta 99,9 °D. Entran desde la derecha, igual que la temperatura:
+  // 1-6-5 da 16,5.
+  if (valor === 'borrar') est.acidezStr = est.acidezStr.slice(0, -1)
+  else if (est.acidezStr.length < 3) est.acidezStr = (est.acidezStr + valor).replace(/^0+/, '')
+  pintarAcidez()
+}
+
 function armarTeclado(nodo, alTocar, idOk, textoOk) {
   nodo.replaceChildren()
   for (const n of ['1', '2', '3', '4', '5', '6', '7', '8', '9']) {
@@ -314,6 +342,7 @@ function pintarConfirmacion() {
   if (!u) return
   const partes = [`Tambo ${u.tambo}`]
   if (u.temperatura != null) partes.push(`${gradosDe(est.tempStr)} °C`)
+  if (u.acidez != null) partes.push(`${gradosDe(est.acidezStr)} °D`)
   if (est.motivo) partes.push(est.motivo.nombre.toUpperCase())
   if (est.nota) partes.push(`"${est.nota}"`)
   $('listo-detalle').textContent = partes.join(' · ')
@@ -377,6 +406,7 @@ function volverAConfirmacion() {
 async function registrar() {
   const litros = Number(est.litrosStr)
   const temperatura = est.tempStr ? Number(est.tempStr) / 10 : null
+  const acidez = est.acidezStr ? Number(est.acidezStr) / 10 : null
   if (!litros) return
 
   const fecha = horaServidor()
@@ -386,6 +416,7 @@ async function registrar() {
     tambo_id: est.tambo.id,
     litros,
     temperatura,
+    acidez,
     // Sólo si se está cargando otro día. Va al mediodía local: lo que importa es que
     // caiga en el día correcto, y el mediodía queda lejos de cualquier borde.
     ...(est.dia ? { fecha_entrega: new Date(`${est.dia}T12:00:00`).toISOString() } : {}),
@@ -454,11 +485,15 @@ function fila(r, pendiente = false) {
   const temp = r.temperatura != null
     ? ` · ${r.temperatura.toFixed(1).replace('.', ',')} °C`
     : ''
+  const acid = r.acidez != null
+    ? ` · ${Number(r.acidez).toFixed(1).replace('.', ',')} °D`
+    : ''
   el.querySelector('.q').textContent =
-    `Tambo ${r.tambo} · ${r.litros.toLocaleString('es-AR')} L${temp}`
-  // La leche que llegó caliente se marca: es lo único de esta pantalla que alguien
-  // tiene que mirar dos veces.
-  if (r.temperatura != null && r.temperatura > TEMP_ALTA) {
+    `Tambo ${r.tambo} · ${r.litros.toLocaleString('es-AR')} L${temp}${acid}`
+  // La leche que llegó caliente o ácida se marca: es lo único de esta pantalla que
+  // alguien tiene que mirar dos veces.
+  if ((r.temperatura != null && r.temperatura > TEMP_ALTA) ||
+      (r.acidez != null && Number(r.acidez) > ACIDEZ_ALTA)) {
     el.querySelector('.q').style.color = 'var(--alerta)'
   }
   el.querySelector('.op').textContent = r.operario
@@ -544,7 +579,12 @@ armarTeclado($('teclado-litros'), teclaLitros, 'tecla-litros', 'SIGUE').onclick 
   pintarTemp()
   irA('temperatura')
 }
-armarTeclado($('teclado-temp'), teclaTemp, 'tecla-temp', 'LISTO').onclick = registrar
+armarTeclado($('teclado-temp'), teclaTemp, 'tecla-temp', 'SIGUE').onclick = () => {
+  est.acidezStr = ''
+  pintarAcidez()
+  irA('acidez')
+}
+armarTeclado($('teclado-acidez'), teclaAcidez, 'tecla-acidez', 'LISTO').onclick = registrar
 
 $('btn-deshacer').addEventListener('click', deshacer)
 

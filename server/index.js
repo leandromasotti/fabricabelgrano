@@ -182,16 +182,16 @@ const qRec = {
   insertar: db.prepare(`
     INSERT INTO recepciones
       (client_id, fecha_hora, registrado_en, origen, sincronizado, operario_id, tambo_id,
-       litros, temperatura, remito, motivo_id, observacion)
+       litros, temperatura, acidez, remito, motivo_id, observacion)
     VALUES
       (@client_id, @fecha_hora, @registrado_en, @origen, @sincronizado, @operario_id, @tambo_id,
-       @litros, @temperatura, @remito, @motivo_id, @observacion)
+       @litros, @temperatura, @acidez, @remito, @motivo_id, @observacion)
   `),
   // LEFT JOIN al motivo: la enorme mayoría de las entregas no tiene ninguno, y con un
   // JOIN normal desaparecerían todas menos las que vinieron con problema.
   detalle: db.prepare(`
-    SELECT r.id, r.client_id, r.fecha_hora, r.origen, r.litros, r.temperatura, r.remito,
-           r.anulado, r.observacion, mo.nombre AS motivo,
+    SELECT r.id, r.client_id, r.fecha_hora, r.origen, r.litros, r.temperatura, r.acidez,
+           r.remito, r.anulado, r.observacion, mo.nombre AS motivo,
            o.nombre AS operario, t.numero AS tambo
       FROM recepciones r
       JOIN operarios o ON o.id = r.operario_id
@@ -200,8 +200,8 @@ const qRec = {
      WHERE r.id = ?
   `),
   delDia: db.prepare(`
-    SELECT r.id, r.fecha_hora, r.origen, r.litros, r.temperatura, r.remito, r.anulado,
-           r.observacion, mo.nombre AS motivo,
+    SELECT r.id, r.fecha_hora, r.origen, r.litros, r.temperatura, r.acidez, r.remito,
+           r.anulado, r.observacion, mo.nombre AS motivo,
            o.nombre AS operario, t.numero AS tambo
       FROM recepciones r
       JOIN operarios o ON o.id = r.operario_id
@@ -226,7 +226,7 @@ const qRec = {
   // Las entregas del día con todo lo que la planilla muestra en cada celda.
   delDiaCompleto: db.prepare(`
     SELECT r.id, r.client_id, r.tambo_id, t.numero AS tambo, r.fecha_hora, r.litros,
-           r.temperatura, r.observacion, mo.nombre AS motivo, r.motivo_id
+           r.temperatura, r.acidez, r.observacion, mo.nombre AS motivo, r.motivo_id
       FROM recepciones r
       JOIN tambos t ON t.id = r.tambo_id
       LEFT JOIN motivos_recepcion mo ON mo.id = r.motivo_id
@@ -262,6 +262,10 @@ const qRec = {
            SUM(r.litros) AS litros,
            ROUND(AVG(r.temperatura), 1) AS temp_promedio,
            MAX(r.temperatura) AS temp_maxima,
+           -- El promedio solo no sirve: un tambo que entrega bien casi siempre y manda
+           -- una cortada queda igual que uno mediocre constante. El maximo los separa.
+           ROUND(AVG(r.acidez), 1) AS acidez_promedio,
+           MAX(r.acidez) AS acidez_maxima,
            MIN(date(r.fecha_hora, 'localtime')) AS primera,
            MAX(date(r.fecha_hora, 'localtime')) AS ultima
       FROM recepciones r
@@ -289,7 +293,7 @@ const qRec = {
   // no tenía arreglo por ningún lado (le pasó al cliente probando, 2026-09-25).
   detallePeriodo: `
     SELECT r.id, r.fecha_hora, t.numero AS tambo, t.nombre AS tambo_nombre, t.ocasional,
-           r.litros, r.temperatura, r.remito,
+           r.litros, r.temperatura, r.acidez, r.remito,
            r.observacion, mo.nombre AS motivo, o.nombre AS operario
       FROM recepciones r
       JOIN tambos    t ON t.id = r.tambo_id
@@ -349,7 +353,7 @@ app.get('/api/tambos/otros', async (_req, res) => res.json(await qRec.otrosTambo
 
 app.post('/api/recepciones', async (req, res) => {
   const {
-    client_id, operario_id, tambo_id, litros, temperatura, remito,
+    client_id, operario_id, tambo_id, litros, temperatura, acidez, remito,
     motivo_id, observacion, fecha_entrega, fecha_hora_cliente,
   } = req.body ?? {}
 
@@ -364,6 +368,17 @@ app.post('/api/recepciones', async (req, res) => {
   if (temperatura !== null && temperatura !== undefined) {
     if (!(temperatura >= 0 && temperatura <= 40)) {
       return res.status(400).json({ error: 'temperatura fuera de rango (0 a 40 °C)' })
+    }
+  }
+  // Acidez en grados Dornic. El rango es ANCHO a proposito: leche cortada da 30 y pico
+  // y tiene que poder registrarse. Lo que atrapa es el 160 tecleado por 16,0.
+  //
+  // Esta validacion es la unica en SQLite, donde no se puede agregar un CHECK con
+  // ALTER TABLE; en Postgres ademas esta la restriccion en la base. Si cambia el rango,
+  // cambian los dos: migraciones/011-acidez-en-recepcion.js tiene el mismo numero.
+  if (acidez !== null && acidez !== undefined) {
+    if (!(acidez >= 5 && acidez <= 50)) {
+      return res.status(400).json({ error: 'acidez fuera de rango (5 a 50 °D)' })
     }
   }
 
@@ -425,6 +440,7 @@ app.post('/api/recepciones', async (req, res) => {
     tambo_id,
     litros,
     temperatura: temperatura ?? null,
+    acidez: acidez ?? null,
     remito: remito ?? null,
     motivo_id: motivo_id ?? null,
     observacion: nota || null,
@@ -563,7 +579,7 @@ app.get('/api/recepciones.csv', async (req, res) => {
   const tambos = tambosPedidos(req)
   const filas = await conTambos(qRec.porTambo, tambos.length).all(desde, hasta, ...tambos)
   const csv = [
-    'tambo,nombre,tipo,entregas,litros,temp_promedio,temp_maxima,primera,ultima',
+    'tambo,nombre,tipo,entregas,litros,temp_promedio,temp_maxima,acidez_promedio,acidez_maxima,primera,ultima',
     // `tipo` es la misma marca que lleva la fila en pantalla: el que liquida abre esto en
     // una planilla y tiene que poder separar de un filtro lo que no se esperaba.
     ...filas.map((r) =>
@@ -571,10 +587,11 @@ app.get('/api/recepciones.csv', async (req, res) => {
         r.tambo,
         `"${String(r.nombre ?? '').replace(/"/g, '""')}"`,
         r.ocasional ? 'excepcional' : 'habitual',
-        r.entregas, r.litros, r.temp_promedio ?? '', r.temp_maxima ?? '', r.primera, r.ultima,
+        r.entregas, r.litros, r.temp_promedio ?? '', r.temp_maxima ?? '',
+        r.acidez_promedio ?? '', r.acidez_maxima ?? '', r.primera, r.ultima,
       ].join(',')
     ),
-    ['TOTAL', '', '', filas.reduce((n, r) => n + r.entregas, 0), filas.reduce((n, r) => n + r.litros, 0), '', '', desde, hasta].join(','),
+    ['TOTAL', '', '', filas.reduce((n, r) => n + r.entregas, 0), filas.reduce((n, r) => n + r.litros, 0), '', '', '', '', desde, hasta].join(','),
   ].join('\n')
   res.type('text/csv').attachment(`leche-cruda-${desde}_${hasta}.csv`).send(csv)
 })
