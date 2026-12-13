@@ -1612,7 +1612,7 @@ app.post('/api/tinas/:id/anular', async (req, res) => {
 // El saldo sale de sumar eventos, no de un estado guardado en la tina: asi una tina
 // puede entrar entera y salir en tandas sin que haya que decidirlo de antemano.
 const SALDOS = `
-  SELECT t.id, t.fecha_hora, t.cantidad, q.nombre AS queso, q.familia,
+  SELECT t.id, t.fecha_hora, t.cantidad, q.nombre AS queso, q.familia, q.pasa_por_sal,
          COALESCE(SUM(CASE WHEN m.tipo = 'entrada' THEN m.cantidad END), 0) AS entrada,
          COALESCE(SUM(CASE WHEN m.tipo = 'salida'  THEN m.cantidad END), 0) AS salida,
          MIN(CASE WHEN m.tipo = 'entrada' THEN m.fecha_hora END) AS primera_entrada
@@ -1627,7 +1627,23 @@ const SALDOS = `
 `
 
 const qSal = {
-  pendientes: db.prepare(`SELECT * FROM (${SALDOS}) s WHERE entrada < cantidad ORDER BY fecha_hora`),
+  // LOS QUESOS QUE NO PASAN POR SAL NO SE OFRECEN ACÁ.
+  //
+  // `pasa_por_sal` existía desde los tres circuitos (2026-09-22) y lo respetaba el
+  // envasado —una muzzarella queda disponible apenas se produce, sin salida de sal—,
+  // pero esta lista nunca lo miró: mostraba TODAS las tinas. Y como una tina que no va
+  // a la sal nunca completa su entrada, se quedaba en "pendientes" para siempre.
+  //
+  // El resultado en planta era que el saladero hacía entrar y salir la tina sólo para
+  // sacarla de la lista. Reportado por Alexis el 2026-12-11: eso es producción
+  // inventada —un movimiento de sal que no ocurrió— para tapar un error de pantalla.
+  //
+  // `enSal` NO se filtra a propósito: si una tina de estas ya entró a la sal, por el
+  // rodeo de antes o porque a alguien le cambiaron el circuito después, tiene que poder
+  // salir. Esconderla la dejaría encerrada.
+  pendientes: db.prepare(
+    `SELECT * FROM (${SALDOS}) s WHERE entrada < cantidad AND pasa_por_sal = 1 ORDER BY fecha_hora`
+  ),
   enSal: db.prepare(`SELECT * FROM (${SALDOS}) s WHERE entrada > salida ORDER BY primera_entrada`),
   saldoDe: db.prepare(`SELECT * FROM (${SALDOS}) s WHERE id = ?`),
   porClientId: db.prepare('SELECT id FROM movimientos_saladero WHERE client_id = ?'),
