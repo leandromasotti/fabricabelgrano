@@ -75,6 +75,59 @@ const marcaDeTiempo = (fechaCliente) =>
     ? { fecha_hora: fechaCliente, origen: 'offline', sincronizado: ahora() }
     : { fecha_hora: ahora(), origen: 'online', sincronizado: null }
 
+// ---------------------------------------------------------------- bajar un CSV
+//
+//   "En Excel me sale cualquier cosa, el de recibo de los tambos."  — Alexis, 14/12
+//
+// El CSV "de manual" —coma, punto decimal, UTF-8 pelado— es justo el que Excel en
+// español NO sabe leer. Excel no parsea el archivo: lo abre con la configuración
+// regional de Windows, y en es-AR eso significa tres cosas:
+//
+//   - el separador de lista es el PUNTO Y COMA. Con comas, las once columnas del
+//     recibo entran todas en la A y el que liquida ve un renglón de texto por tambo.
+//   - el decimal es la COMA. "3.2" no es un número, es texto: no se suma, no se
+//     promedia, y las celdas quedan alineadas a la izquierda sin que nadie lo note.
+//   - sin BOM el archivo se toma como ANSI y "Doña Inés" sale "DoÃ±a InÃ©s".
+//
+// Nada de esto da error. Excel abre, muestra cualquier cosa y sigue.
+//
+// Por eso los cuatro CSV que se bajan de la web pasan por acá: el que liquida los abre
+// todos en la misma máquina, así que o entran bien los cuatro o no entra ninguno. Si
+// algún día hace falta un CSV "neutro" para otro programa, se agrega una variante acá
+// y no una excepción suelta en un endpoint.
+
+const SEPARADOR_CSV = ';'
+
+// Un valor numérico se escribe con coma decimal. Los números pueden llegar como number
+// (SQLite) o como string (PostgreSQL devuelve los NUMERIC así), de modo que se miran los
+// dos casos. Una fecha "2026-09-15" o una hora "2026-09-15T08:12:00" no matchean y pasan
+// intactas, que es lo que se quiere: Excel las reconoce solo en ese formato.
+const esNumero = (v) =>
+  typeof v === 'number' ? Number.isFinite(v) : typeof v === 'string' && /^-?\d+(\.\d+)?$/.test(v)
+
+const celdaCsv = (v) => {
+  if (v === null || v === undefined) return ''
+  if (esNumero(v)) return String(v).replace('.', ',')
+  const t = String(v)
+  // Se entrecomilla solo lo que lo necesita. El espacio al borde entra en la lista
+  // porque Excel se lo come al abrir y un nombre de tambo cargado con un espacio de más
+  // dejaría de coincidir con el de la planilla de liquidación.
+  return /["\n\r;]/.test(t) || t !== t.trim() ? `"${t.replace(/"/g, '""')}"` : t
+}
+
+const filaCsv = (celdas) => celdas.map(celdaCsv).join(SEPARADOR_CSV)
+
+// El BOM va al principio del archivo y el fin de línea es el de Windows: las dos cosas
+// son para Excel, que es el único programa que abre esto. Un CSV con \n igual se lee,
+// pero el Bloc de notas —que es con lo que se mira cuando algo no cuadra— lo muestra
+// todo en un renglón.
+const armarCsv = (filas) => '\ufeff' + filas.map(filaCsv).join('\r\n') + '\r\n'
+
+// `charset=utf-8` además del BOM: el navegador no abre el archivo, pero si alguien lo
+// manda por mail o lo sube a Drive, el tipo declarado es lo único que queda.
+const bajarCsv = (res, nombre, filas) =>
+  res.type('text/csv; charset=utf-8').attachment(nombre).send(armarCsv(filas))
+
 // ------------------------------------------------- cargar algo de un dia anterior
 //
 //   "A los chicos les pasó que se olvidaron de anotar la última tina y me la anotaron
@@ -354,11 +407,11 @@ const qRec = {
            COUNT(*) AS entregas,
            SUM(r.litros) AS litros,
            ROUND(AVG(r.temperatura), 1) AS temp_promedio,
-           MAX(r.temperatura) AS temp_maxima,
+           ROUND(MAX(r.temperatura), 1) AS temp_maxima,
            -- El promedio solo no sirve: un tambo que entrega bien casi siempre y manda
            -- una cortada queda igual que uno mediocre constante. El maximo los separa.
            ROUND(AVG(r.acidez), 1) AS acidez_promedio,
-           MAX(r.acidez) AS acidez_maxima,
+           ROUND(MAX(r.acidez), 1) AS acidez_maxima,
            MIN(date(r.fecha_hora, 'localtime')) AS primera,
            MAX(date(r.fecha_hora, 'localtime')) AS ultima
       FROM recepciones r
@@ -659,22 +712,21 @@ app.get('/api/recepciones.csv', async (req, res) => {
   // se está viendo, no todo el período.
   const tambos = tambosPedidos(req)
   const filas = await conTambos(qRec.porTambo, tambos.length).all(desde, hasta, ...tambos)
-  const csv = [
-    'tambo,nombre,tipo,entregas,litros,temp_promedio,temp_maxima,acidez_promedio,acidez_maxima,primera,ultima',
+  bajarCsv(res, `leche-cruda-${desde}_${hasta}.csv`, [
+    ['tambo', 'nombre', 'tipo', 'entregas', 'litros', 'temp_promedio', 'temp_maxima',
+     'acidez_promedio', 'acidez_maxima', 'primera', 'ultima'],
     // `tipo` es la misma marca que lleva la fila en pantalla: el que liquida abre esto en
     // una planilla y tiene que poder separar de un filtro lo que no se esperaba.
-    ...filas.map((r) =>
-      [
-        r.tambo,
-        `"${String(r.nombre ?? '').replace(/"/g, '""')}"`,
-        r.ocasional ? 'excepcional' : 'habitual',
-        r.entregas, r.litros, r.temp_promedio ?? '', r.temp_maxima ?? '',
-        r.acidez_promedio ?? '', r.acidez_maxima ?? '', r.primera, r.ultima,
-      ].join(',')
-    ),
-    ['TOTAL', '', '', filas.reduce((n, r) => n + r.entregas, 0), filas.reduce((n, r) => n + r.litros, 0), '', '', '', '', desde, hasta].join(','),
-  ].join('\n')
-  res.type('text/csv').attachment(`leche-cruda-${desde}_${hasta}.csv`).send(csv)
+    ...filas.map((r) => [
+      r.tambo,
+      r.nombre ?? '',
+      r.ocasional ? 'excepcional' : 'habitual',
+      r.entregas, r.litros, r.temp_promedio, r.temp_maxima,
+      r.acidez_promedio, r.acidez_maxima, r.primera, r.ultima,
+    ]),
+    ['TOTAL', '', '', filas.reduce((n, r) => n + r.entregas, 0),
+     filas.reduce((n, r) => n + r.litros, 0), '', '', '', '', desde, hasta],
+  ])
 })
 
 // ---------------------------------------------------------------- lecheria
@@ -1019,16 +1071,13 @@ app.get('/api/registros.csv', async (req, res) => {
   const sala = salaPedida(req)
   const filas = (await conSala(qPallet.delDia, sala).all(...conRango(desde, hasta, sala)))
     .filter((r) => !r.anulado)
-  const csv = [
-    'fecha_hora,operario,marca,producto,envase,litros,origen',
-    ...filas.map((r) =>
-      [r.fecha_hora, r.operario, r.marca, r.producto, r.envase ?? '', r.litros ?? '', r.origen].join(',')
-    ),
-  ].join('\n')
   // El nombre del archivo dice el período: un CSV suelto en Descargas sin eso no se
   // puede distinguir del que se bajó ayer.
   const sello = desde === hasta ? desde : `${desde}_${hasta}`
-  res.type('text/csv').attachment(`pallets-${sello}.csv`).send(csv)
+  bajarCsv(res, `pallets-${sello}.csv`, [
+    ['fecha_hora', 'operario', 'marca', 'producto', 'envase', 'litros', 'origen'],
+    ...filas.map((r) => [r.fecha_hora, r.operario, r.marca, r.producto, r.envase, r.litros, r.origen]),
+  ])
 })
 
 // ---------------------------------------------------------------- yogur
@@ -2834,15 +2883,9 @@ app.get('/api/pedidos/:id/remito.csv', async (req, res) => {
   //
   // Los kilos solo los tiene el queso y los litros solo la leche. La columna vacia es
   // mas honesta que un cero: un cero se suma sin querer.
-  const esc = (v) => {
-    const s = String(v ?? '')
-    return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s
-  }
-  const fila = (xs) => xs.map(esc).join(',')
-
-  const filas = [fila(['cliente', 'clase', 'detalle', 'unidad', 'pedido', 'entregado', 'kilos', 'litros'])]
+  const filas = [['cliente', 'clase', 'detalle', 'unidad', 'pedido', 'entregado', 'kilos', 'litros']]
   for (const l of p.lineas) {
-    filas.push(fila([
+    filas.push([
       p.cliente,
       l.clase,
       l.descripcion,
@@ -2851,16 +2894,16 @@ app.get('/api/pedidos/:id/remito.csv', async (req, res) => {
       l.entregado,
       l.clase === 'queso' ? (l.gramos / 1000).toFixed(3) : '',
       l.clase === 'leche' ? l.litros : '',
-    ]))
+    ])
   }
-  filas.push(fila(['', 'TOTAL queso', '', 'piezas', p.piezas_pedidas, p.piezas, (p.gramos / 1000).toFixed(3), '']))
+  filas.push(['', 'TOTAL queso', '', 'piezas', p.piezas_pedidas, p.piezas, (p.gramos / 1000).toFixed(3), ''])
   if (p.bultos_pedidos) {
-    filas.push(fila(['', 'TOTAL leche', '', 'bultos', p.bultos_pedidos, p.bultos, '', p.litros]))
+    filas.push(['', 'TOTAL leche', '', 'bultos', p.bultos_pedidos, p.bultos, '', p.litros])
   }
   if (p.unidades_yogur_pedidas) {
-    filas.push(fila(['', 'TOTAL yogur', '', 'unidades', p.unidades_yogur_pedidas, p.unidades_yogur, '', '']))
+    filas.push(['', 'TOTAL yogur', '', 'unidades', p.unidades_yogur_pedidas, p.unidades_yogur, '', ''])
   }
-  res.type('text/csv').attachment(`pedido-${p.id}-${p.cliente}.csv`).send(filas.join('\n'))
+  bajarCsv(res, `pedido-${p.id}-${p.cliente}.csv`, filas)
 })
 
 // ---------------------------------------------------------------- tablero
@@ -3339,11 +3382,10 @@ app.get('/api/reportes.csv', async (req, res) => {
   const [desde, hasta] = rango(req)
   const queso = req.query.queso ?? ''
   const filas = await qRep.detalleTinas.all(desde, hasta, queso, queso)
-  const csv = [
-    'fecha_hora,queso,cantidad,operario,origen',
-    ...filas.map((r) => [r.fecha_hora, r.queso, r.cantidad, r.operario, r.origen].join(',')),
-  ].join('\n')
-  res.type('text/csv').attachment(`produccion-${desde}_${hasta}.csv`).send(csv)
+  bajarCsv(res, `produccion-${desde}_${hasta}.csv`, [
+    ['fecha_hora', 'queso', 'cantidad', 'operario', 'origen'],
+    ...filas.map((r) => [r.fecha_hora, r.queso, r.cantidad, r.operario, r.origen]),
+  ])
 })
 
 // ---------------------------------------------------------------- manifiesto (PWA)

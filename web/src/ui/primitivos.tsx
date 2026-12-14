@@ -123,7 +123,11 @@ export function Tabla<T>({
     // El scroll es del contenedor, no del body: una tabla ancha no puede hacer que la
     // página entera se mueva en horizontal.
     <div
-      className="-mx-1 overflow-auto px-1"
+      // La clase existe para la impresión: el tope de alto va en estilo en línea y en
+      // papel hay que soltarlo, y un style en línea no se puede pisar desde @media
+      // print. Con la clase, estilos.css suelta el tope, el scroll y el encabezado
+      // pegado, y salen TODAS las filas en vez de la primera pantalla.
+      className={`-mx-1 overflow-auto px-1${altoMax ? ' tabla-scroll' : ''}`}
       style={altoMax ? { maxHeight: altoMax } : undefined}
     >
       <table className="w-full border-collapse text-[13.5px]">

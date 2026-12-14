@@ -122,6 +122,21 @@ body {
     font-size: 11pt;
   }
 
+  /* El papel es blanco siempre. Si la máquina está en modo oscuro, los tokens valen
+     negro sobre negro y los paneles salen como manchones: la hoja se va a la basura y
+     recién ahí se entiende por qué. Se vuelven a declarar los claros para imprimir. */
+  :root {
+    --color-superficie: #fff;
+    --color-plano: #fff;
+    --color-tinta: #000;
+    --color-tinta-2: #333;
+    --color-tinta-suave: #555;
+    --color-grilla: #ddd;
+    --color-eje: #999;
+    --color-borde: rgb(0 0 0 / 0.25);
+    --color-tenue: #999;
+  }
+
   /* Sólo se imprimen las hojas: ni el menú, ni los filtros, ni la tabla de la pantalla. */
   .no-imprimir {
     display: none !important;
@@ -129,6 +144,33 @@ body {
 
   .hojas {
     display: block;
+  }
+
+  /* --- tablas que en pantalla scrollean adentro ---
+
+     En pantalla, una tabla de detalle lleva un tope de alto (`altoMax`) para que los
+     gráficos no queden a diez pantallas de scroll. En papel ese mismo tope RECORTA: la
+     impresión de 40 entregas salía con 12 y las otras 28 no existían. Y no se nota
+     hasta que la hoja ya está impresa, porque el navegador no avisa que cortó nada.
+
+     El tope viaja en un `style` en línea, que no se puede pisar por especificidad; por
+     eso van los !important y por eso la tabla lleva una clase propia. */
+  .tabla-scroll {
+    max-height: none !important;
+    overflow: visible !important;
+  }
+
+  /* El encabezado pegado es un truco de scroll: sin scroll flota mal y puede taparle la
+     primera fila a cada hoja. En papel se repite de verdad, con table-header-group. */
+  .tabla-scroll thead {
+    position: static !important;
+    display: table-header-group;
+  }
+
+  /* Una entrega no se parte entre dos hojas: media fila arriba y media abajo es
+     justo el renglón que despues nadie sabe si contó una vez o dos. */
+  .tabla-scroll tr {
+    page-break-inside: avoid;
   }
 
   /* El contenedor de la pantalla aporta márgenes y un ancho máximo que en papel sólo
