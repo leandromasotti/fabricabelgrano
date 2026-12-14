@@ -6,7 +6,18 @@
 Esta carpeta instala el sistema en una computadora de la fábrica. Desde ahí las
 tablets de planta se conectan por la red interna, sin depender de internet.
 
-Son dos pasos y están numerados. Hacelos en orden.
+
+  >>> PRIMERO: ¿ES UNA INSTALACIÓN NUEVA O UNA ACTUALIZACIÓN? <<<
+
+  Si en esta computadora el sistema YA ESTÁ ANDANDO y lo que querés es ponerle
+  la versión nueva:
+
+      doble clic en  3-ACTUALIZAR.cmd   y nada más.
+
+  No hagas los pasos 1 y 2: son para una computadora donde no hay nada todavía.
+  El paso 3 está explicado abajo de todo.
+
+  Si es una computadora NUEVA, seguí leyendo: son dos pasos, numerados, en orden.
 
 
 ------------------------------------------------------------------------------
@@ -99,6 +110,49 @@ computadora. No hay que abrir nada ni iniciar sesión.
 
 
 ------------------------------------------------------------------------------
+  PASO 3 - ACTUALIZAR (sólo si el sistema YA estaba andando)
+------------------------------------------------------------------------------
+
+Esto es lo único que hay que hacer cuando te mando una versión nueva. No hace
+falta desinstalar nada ni repetir los pasos 1 y 2.
+
+  a) Desbloquear el .ZIP igual que la primera vez (botón derecho -> Propiedades
+     -> Desbloquear), y descomprimirlo EN OTRA CARPETA, no encima de la que ya
+     está instalada. El Escritorio está bien.
+
+  b) Doble clic en:     3-ACTUALIZAR.cmd
+
+  c) Windows va a preguntar si permitís cambios: decíle que SÍ.
+
+Antes de tocar nada te muestra qué encontró y qué va a cambiar, y te pide que
+escribas SI. Mientras no lo escribas, no se modifica nada.
+
+NO te va a pedir la contraseña de PostgreSQL: la saca de la instalación que ya
+está configurada.
+
+QUÉ HACE, EN ORDEN:
+
+    1. busca sola la instalación que ya está andando
+    2. hace un backup de la base
+    3. guarda una copia del programa anterior, por las dudas
+    4. para el servidor un momento
+    5. reemplaza el programa, SIN tocar los datos ni la contraseña
+    6. pone la base al día
+    7. arranca el servidor y comprueba que conteste
+
+Si algo falla en el medio, vuelve solo a la versión anterior y arranca de nuevo.
+
+LAS TABLETS NO PIERDEN NADA. El servidor se corta menos de un minuto. Lo que
+alguien cargue justo en ese rato queda guardado en la tablet y se sube solo
+cuando el servidor vuelve. Igual, si podés, hacelo fuera del horario de
+producción.
+
+AL TERMINAR te deja un último cartel en pantalla con un paso que NO es de esta
+computadora: cambiar la dirección de una tablet. Leelo antes de cerrar la
+ventana, o sacale una foto.
+
+
+------------------------------------------------------------------------------
   TRES COSAS DE LA COMPUTADORA, QUE EL PROGRAMA NO PUEDE RESOLVER
 ------------------------------------------------------------------------------
 
@@ -121,7 +175,7 @@ computadora. No hay que abrir nada ni iniciar sesión.
   SI ALGO SALE MAL
 ------------------------------------------------------------------------------
 
-No pasa nada grave: ninguno de los dos pasos borra información.
+No pasa nada grave: ninguno de los tres pasos borra información.
 
 Sacale una foto a la pantalla con el error, o mandá estos dos archivos:
 

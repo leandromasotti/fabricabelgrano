@@ -82,10 +82,10 @@ try {
   # Lo que Alexis tiene que ver al abrir la carpeta va ARRIBA DE TODO, no adentro de
   # instalar\. Alguien que no programa abre el zip y hace doble clic en lo primero que
   # entiende; si los tres archivos están dos carpetas adentro, no los encuentra.
-  foreach ($suyo in @('LEEME.txt', '1-REVISAR.cmd', '2-INSTALAR.cmd')) {
+  foreach ($suyo in @('LEEME.txt', '1-REVISAR.cmd', '2-INSTALAR.cmd', '3-ACTUALIZAR.cmd')) {
     Move-Item (Join-Path $Destino "instalar\$suyo") (Join-Path $Destino $suyo) -Force
   }
-  Ok 'LEEME.txt, 1-REVISAR.cmd y 2-INSTALAR.cmd quedaron en la raíz'
+  Ok 'LEEME.txt y los tres .cmd quedaron en la raíz'
 
   # ---------------------------------------------------------------- 3. lo que no se versiona
   Paso 'agregando lo que el sistema necesita y no está en git'
@@ -202,8 +202,12 @@ try {
   }
 
   Write-Host ''
-  Write-Host '  Alexis abre la carpeta y hace doble clic en 1-REVISAR.cmd.' -ForegroundColor White
+  Write-Host '  INSTALACION NUEVA: Alexis hace doble clic en 1-REVISAR.cmd.' -ForegroundColor White
   Write-Host '  Le va a dejar un REVISION.txt para mandarte. Nada se instala con eso.' -ForegroundColor DarkGray
+  Write-Host ''
+  Write-Host '  SI YA ESTA INSTALADO (la planta): doble clic en 3-ACTUALIZAR.cmd.' -ForegroundColor White
+  Write-Host '  Busca sola la instalacion, respalda la base, reemplaza el codigo' -ForegroundColor DarkGray
+  Write-Host '  conservando los datos, migra y vuelve a arrancar. Pregunta antes de tocar.' -ForegroundColor DarkGray
   Write-Host ''
 } finally {
   Pop-Location

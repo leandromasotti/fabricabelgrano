@@ -153,6 +153,63 @@ Correrlo dos veces no rompe nada: si el rol o la base ya existen, no los pisa, y
 
 ---
 
+## Actualizar una instalación que ya está andando
+
+```
+3-ACTUALIZAR.cmd
+```
+
+Eso es todo. Descomprimir el paquete nuevo **en otra carpeta** —no encima de la instalada—
+y doble clic. Busca sola la instalación por la tarea programada, muestra qué va a cambiar y
+pide que escriban `SI` antes de tocar nada.
+
+### Por qué no alcanza con `2-INSTALAR.cmd`
+
+Porque el instalador arma el esquema con `mudar-base.mjs --solo-esquema`, y eso, sobre una
+base que ya tiene tablas, **no toca nada**: *"El destino ya tiene N tablas; no toco el
+esquema"*. En una máquina nueva está perfecto; en la planta significa que las columnas
+nuevas no llegan nunca.
+
+Y no es cosmético. El código nuevo inserta columnas que en PostgreSQL todavía no
+existirían, así que **fallaría cada registro de las tablets**. Copiar el código sin migrar
+la base deja a la planta sin poder cargar nada.
+
+### La trampa de la migración a mano
+
+```
+node migraciones\013-....js                      →  Base: SQLite (data/fabrica.db)
+node --env-file-if-exists=.env.local  (idem)     →  Base: PostgreSQL en .../fabrica_belgrano
+```
+
+Sin ese flag la migración apunta a **SQLite** y no a la base de la planta. No falla y no
+avisa: dice "listo" sobre la base equivocada. Por eso el orden vive en un script y no en un
+instructivo.
+
+### Qué hace, en orden
+
+| | Paso | Por qué va ahí |
+|---|---|---|
+| 1 | backup de la base | Es lo único irrecuperable. Usa el `backup.ps1` **de la instalación**, que lee su `.env.local` y por lo tanto copia la base correcta. Si falla, se planta. |
+| 2 | copia del código actual | En `data\backups\codigo-antes-de-<fecha>`. Es lo que permite volver atrás. |
+| 3 | parar el servidor | Y matar el `node` que la tarea dejó huérfano: si sigue vivo tiene el puerto tomado y el servidor nuevo no arranca. |
+| 4 | reemplazar los archivos | `robocopy` **sin** `/PURGE`, conservando `.env.local`, `data\` e `instalar\entorno.ps1`. Un archivo viejo que sobra no rompe nada; borrar la base sí. |
+| 5 | migrar | Todas las migraciones en orden. Son idempotentes: la aplicada dice `ya estaba`. |
+| 6 | arrancar y comprobar | Espera hasta 25 s a que `/api/catalogo` conteste. |
+
+Si la migración falla, **vuelve el código anterior y arranca de nuevo**: la planta queda
+como estaba y el backup del paso 1 sigue ahí. Probado a propósito con una migración que
+pasa la simulación y revienta al aplicar.
+
+Antes de escribir nada repasa las migraciones **en simulación contra la base vieja**, así
+que lo que no se puede deshacer se ve cuando todavía no pasó. Si una migración no puede ni
+leer la base, se planta ahí.
+
+> ⚠️ **Las tablets no pierden nada.** El corte es de menos de un minuto, y lo que alguien
+> cargue en ese rato queda en la cola de su tablet y se sincroniza solo. Igual conviene
+> hacerlo fuera del horario de producción.
+
+---
+
 ## Las tablets
 
 El instalador imprime la lista al terminar. Con la IP del servidor en `192.168.0.10`:
