@@ -1,8 +1,16 @@
 import { useState } from 'react'
-import { useAnularEntrega, useLecheCruda, useTambos } from '../api/cliente'
-import { decimal, diasAtras, fechaCorta, hhmm, hoy, num } from '../ui/formato'
+import {
+  useAnularEntrega,
+  useAnularMedicion,
+  useLecheCruda,
+  useMedirTanque,
+  useMediciones,
+  useTambos,
+  useTanque,
+} from '../api/cliente'
+import { decimal, diasAtras, fechaCorta, fechaDelInstante, hhmm, hoy, num } from '../ui/formato'
 import { Boton, Kpi, Panel, Tabla, Vacio, type Columna } from '../ui/primitivos'
-import type { EntregaLeche, FilaTambo } from '../api/tipos'
+import type { EntregaLeche, FilaTambo, Tanque } from '../api/tipos'
 
 /**
  * Litros por tambo. Este reporte reemplaza trabajo de verdad: hoy el pago a cada tambo
@@ -138,6 +146,10 @@ export function LecheCruda() {
         )}
       </div>
 
+      <div className="mb-5 no-imprimir">
+        <ElTanque />
+      </div>
+
       {data && (
         <div className="flex flex-col gap-5">
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
@@ -183,6 +195,257 @@ export function LecheCruda() {
         </div>
       )}
     </>
+  )
+}
+
+/**
+ * Cuánta leche queda en el tanque.
+ *
+ *   "El lunes cuando arranca la semana ellos quieren conocer cuál es el remanente de
+ *    leche que tienen, para tomar medidas."
+ *
+ * Va arriba de todo y en esta pantalla porque es la pregunta de la mañana, antes de
+ * mirar ningún período: el reporte de abajo cuenta lo que pasó, esto cuenta lo que hay.
+ *
+ * TRES COSAS JUNTAS, Y LAS TRES HACEN FALTA
+ *
+ *   el número   — lo que queda
+ *   la cuenta   — de dónde sale, renglón por renglón. Un saldo sin su desglose no se
+ *                 puede ni creer ni desconfiar, y entonces no se usa para decidir nada
+ *   lo que falta— qué recetas no están cargadas. Mientras falte una, el número está
+ *                 incompleto y tiene que decirlo donde se lo lee
+ */
+function ElTanque() {
+  const { data, isLoading } = useTanque()
+  const [abierto, setAbierto] = useState(false)
+
+  if (isLoading) return null
+  if (!data) return null
+
+  return (
+    <Panel
+      titulo="Leche en el tanque"
+      nota={
+        data.medicion
+          ? `contando desde la medición del ${fechaDelInstante(data.medicion.fecha_hora)}`
+          : 'sin ninguna medición: la cuenta arranca del primer registro cargado'
+      }
+      acciones={
+        <Boton onClick={() => setAbierto((v) => !v)}>
+          {abierto ? 'Cerrar' : 'Medir el tanque'}
+        </Boton>
+      }
+    >
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <Kpi valor={num(data.litros)} titulo="Litros que quedan" />
+        <Kpi
+          valor={num(data.entro.litros)}
+          titulo="Entró desde entonces"
+          nota={`${num(data.entro.entregas)} entrega${data.entro.entregas === 1 ? '' : 's'}`}
+        />
+        <Kpi valor={num(data.consumio.total)} titulo="Se consumió desde entonces" />
+        <Kpi valor={num(data.hoy.total)} titulo="Se consumió hoy" />
+      </div>
+
+      <Cuenta t={data} />
+      <Faltantes t={data} />
+      {abierto && <Medir alGuardar={() => setAbierto(false)} />}
+    </Panel>
+  )
+}
+
+/** El saldo renglón por renglón, con el mismo signo con el que entra en la cuenta. */
+function Cuenta({ t }: { t: Tanque }) {
+  const filas: [string, number, string][] = [
+    [t.medicion ? 'Medición del tanque' : 'Punto de partida', t.medicion?.litros ?? 0, ''],
+    [
+      'Leche cruda recibida',
+      t.entro.litros,
+      `${num(t.entro.entregas)} entrega${t.entro.entregas === 1 ? '' : 's'}`,
+    ],
+    [
+      '− Quesería',
+      -t.consumio.queseria.litros,
+      `${num(t.consumio.queseria.tinas)} tina${t.consumio.queseria.tinas === 1 ? '' : 's'}`,
+    ],
+    [
+      '− Lechería',
+      -t.consumio.lecheria.litros,
+      `${num(t.consumio.lecheria.pallets)} pallet${t.consumio.lecheria.pallets === 1 ? '' : 's'}`,
+    ],
+    [
+      '− Yogur',
+      -t.consumio.yogur.litros,
+      `${num(t.consumio.yogur.registros)} registro${t.consumio.yogur.registros === 1 ? '' : 's'}`,
+    ],
+  ]
+  return (
+    <div className="mt-4 border-t border-borde pt-3">
+      <ul className="flex flex-col text-[13.5px]">
+        {filas.map(([que, litros, nota]) => (
+          <li key={que} className="flex items-baseline justify-between border-b border-borde/60 py-1.5 last:border-0">
+            <span className="text-tinta-2">
+              {que}
+              {nota && <span className="ml-2 text-[12px] text-tinta-suave">{nota}</span>}
+            </span>
+            <span className="cifras tabular-nums">{num(litros)} L</span>
+          </li>
+        ))}
+        <li className="flex items-baseline justify-between border-t-2 border-borde py-1.5 font-semibold">
+          <span>Queda en el tanque</span>
+          <span className="cifras tabular-nums">{num(t.litros)} L</span>
+        </li>
+      </ul>
+    </div>
+  )
+}
+
+/**
+ * Lo que hace que el número de arriba valga menos de lo que parece.
+ *
+ * No es un detalle de configuración: mientras falte la receta del cremoso, cada tina de
+ * cremoso que se produce NO descuenta nada y el remanente queda más alto que la
+ * realidad. Eso tiene que leerse al lado del número, no en otra pantalla.
+ */
+function Faltantes({ t }: { t: Tanque }) {
+  const avisos: string[] = []
+  if (t.faltan.quesos.length) {
+    avisos.push(
+      `Sin receta cargada: ${t.faltan.quesos.join(', ')}. Se carga en Maestros → Quesos.`,
+    )
+  }
+  if (t.faltan.yogures.length) {
+    avisos.push(
+      `Yogures sin receta: ${t.faltan.yogures.join(', ')}. Se carga en Maestros → Productos.`,
+    )
+  }
+  if (t.faltan.pallets_sin_litros) {
+    avisos.push(
+      `${num(t.faltan.pallets_sin_litros)} pallets sin litros: son de un formato cuya equivalencia todavía no se cargó en Envases.`,
+    )
+  }
+  if (!avisos.length) return null
+
+  return (
+    <div className="mt-3 rounded-lg border border-atencion/40 bg-atencion/10 px-3.5 py-2.5">
+      <p className="text-[12.5px] font-semibold text-atencion">
+        El remanente está incompleto
+      </p>
+      <ul className="mt-1 flex flex-col gap-0.5 text-[12.5px] text-tinta-2">
+        {avisos.map((a) => (
+          <li key={a}>{a}</li>
+        ))}
+      </ul>
+    </div>
+  )
+}
+
+/**
+ * Cargar una medición y ver las anteriores.
+ *
+ * Medir es la única forma de que el saldo vuelva a la realidad: la crema que se separa,
+ * las mermas y la leche que se vende cruda no pasan por ninguna pantalla. La diferencia
+ * contra lo que decía la cuenta se muestra en el historial, y ahí es donde se ve si hay
+ * una pérdida de verdad o si falta cargar una receta.
+ */
+function Medir({ alGuardar }: { alGuardar: () => void }) {
+  const [litros, setLitros] = useState('')
+  const [observacion, setObservacion] = useState('')
+  const medir = useMedirTanque()
+  const anular = useAnularMedicion()
+  const { data: historial } = useMediciones()
+
+  const n = Number(litros)
+  const puede = litros.trim() !== '' && Number.isFinite(n) && n >= 0
+
+  return (
+    <div className="mt-4 rounded-lg border border-borde bg-plano px-3.5 py-3">
+      <p className="text-[13px] font-semibold">Medir el tanque</p>
+      <p className="mt-0.5 text-[12.5px] text-tinta-2">
+        El saldo vuelve a arrancar de este número. Lo anterior queda como historial.
+      </p>
+
+      <div className="mt-3 flex flex-wrap items-center gap-2.5">
+        <input
+          type="number"
+          min={0}
+          step="1"
+          value={litros}
+          aria-label="Litros que hay en el tanque"
+          placeholder="Litros"
+          onChange={(e) => setLitros(e.target.value)}
+          className="w-32 rounded-md border border-eje bg-superficie px-2.5 py-1.5 text-right text-[14px] text-tinta tabular-nums"
+        />
+        <input
+          type="text"
+          value={observacion}
+          aria-label="Quién midió y con qué"
+          placeholder="Quién midió, con qué (opcional)"
+          maxLength={200}
+          onChange={(e) => setObservacion(e.target.value)}
+          className="w-72 rounded-md border border-eje bg-superficie px-2.5 py-1.5 text-[14px] text-tinta"
+        />
+        <Boton
+          variante="primario"
+          onClick={() =>
+            puede &&
+            medir.mutate(
+              { litros: n, observacion: observacion.trim() },
+              {
+                onSuccess: () => {
+                  setLitros('')
+                  setObservacion('')
+                  alGuardar()
+                },
+              },
+            )
+          }
+          deshabilitado={!puede || medir.isPending}
+        >
+          {medir.isPending ? 'Guardando…' : 'Guardar la medición'}
+        </Boton>
+      </div>
+
+      {medir.isError && (
+        <p className="mt-2 text-[12.5px] text-alerta">{medir.error.message}</p>
+      )}
+
+      {historial && historial.length > 0 && (
+        <div className="mt-4">
+          <p className="text-[12px] font-semibold tracking-wide text-tinta-suave uppercase">
+            Mediciones anteriores
+          </p>
+          <ul className="mt-1 flex flex-col text-[12.5px]">
+            {historial.map((m) => (
+              <li
+                key={m.id}
+                className={`flex items-baseline justify-between gap-3 border-b border-borde/60 py-1 last:border-0 ${
+                  m.anulado ? 'text-tinta-suave line-through' : ''
+                }`}
+              >
+                <span>
+                  {fechaDelInstante(m.fecha_hora)} {hhmm(m.fecha_hora)}
+                  <span className="ml-2 cifras tabular-nums">{num(m.litros)} L</span>
+                  {m.observacion && <span className="ml-2 text-tinta-2">{m.observacion}</span>}
+                </span>
+                {!m.anulado && (
+                  <Boton
+                    deshabilitado={anular.isPending}
+                    onClick={() => {
+                      if (confirm(`¿Anular la medición de ${num(m.litros)} litros?`)) {
+                        anular.mutate(m.id)
+                      }
+                    }}
+                  >
+                    Anular
+                  </Boton>
+                )}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+    </div>
   )
 }
 

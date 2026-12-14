@@ -37,6 +37,23 @@ export const SECTORES = [
 const texto = (v) => (typeof v === 'string' ? v.trim() : '')
 
 /**
+ * La receta: cuánta leche cruda consume una tina de queso o una unidad de yogur.
+ *
+ * NULL es un valor legítimo y distinto de cero: significa "todavía no se sabe". Un
+ * queso sin receta no descuenta nada del tanque, y el tablero lo dice en vez de
+ * mostrar un remanente que parece bueno. Por eso se acepta el vacío y se rechaza el
+ * cero: un cero sería afirmar que ese queso no lleva leche.
+ */
+function receta(valor, actual, { tope }) {
+  if (valor === undefined) return { valor: actual ?? null }
+  if (valor === null || valor === '') return { valor: null }
+  const n = Number(valor)
+  if (!Number.isFinite(n) || n <= 0) return { error: 'los litros de leche tienen que ser un número mayor que cero, o vacío si todavía no se sabe' }
+  if (n > tope) return { error: `los litros de leche no pueden pasar de ${tope}` }
+  return { valor: Math.round(n * 1000) / 1000 }
+}
+
+/**
  * Cada maestro declara: cómo se lista (con su cuenta de uso), qué campos acepta, cómo
  * se validan y cómo se cuenta un duplicado. El resto —alta, edición, baja, orden— es
  * igual para los cuatro y vive una sola vez, más abajo.
@@ -206,6 +223,7 @@ export const MAESTROS = {
     listar: `
       SELECT q.id, q.nombre, q.familia, q.se_envasa, q.pasa_por_sal,
              q.madura_antes_de_envasar, q.madura, q.activo, q.orden,
+             q.litros_leche_por_tina,
              (SELECT COUNT(*) FROM tinas t WHERE t.tipo_queso_id = q.id AND t.anulado = 0) AS usos
         FROM tipos_queso q
        ORDER BY q.orden, q.nombre
@@ -227,10 +245,16 @@ export const MAESTROS = {
             : porDefecto
           : Boolean(cuerpo[clave])
 
+      // Cuánta leche se lleva una tina de este queso. Es lo que descuenta del tanque.
+      // Una tina de cremoso son los mismos litros salgan 117 o 124 piezas.
+      const litros = receta(cuerpo?.litros_leche_por_tina, actual?.litros_leche_por_tina, { tope: 100000 })
+      if (litros.error) return { error: litros.error }
+
       return {
         valores: {
           nombre,
           familia,
+          litros_leche_por_tina: litros.valor,
           se_envasa: bandera('se_envasa', true),
           // Las dos preguntas del circuito son INDEPENDIENTES y pueden ser las dos que
           // sí: el pategrás sale de sal y recién después va a cámara. Por eso son dos
@@ -243,15 +267,18 @@ export const MAESTROS = {
     duplicado: 'SELECT id FROM tipos_queso WHERE nombre = @nombre',
     insertar: `
       INSERT INTO tipos_queso
-        (nombre, familia, se_envasa, pasa_por_sal, madura_antes_de_envasar, activo, orden)
+        (nombre, familia, litros_leche_por_tina, se_envasa, pasa_por_sal,
+         madura_antes_de_envasar, activo, orden)
       VALUES
-        (@nombre, @familia, @se_envasa, @pasa_por_sal, @madura_antes_de_envasar, true, @orden)
+        (@nombre, @familia, @litros_leche_por_tina, @se_envasa, @pasa_por_sal,
+         @madura_antes_de_envasar, true, @orden)
     `,
     // `madura` y los días quedan afuera a propósito: los maneja la otra pantalla y este
     // UPDATE no los puede pisar sin querer.
     actualizar: `
       UPDATE tipos_queso
          SET nombre = @nombre, familia = @familia, se_envasa = @se_envasa,
+             litros_leche_por_tina = @litros_leche_por_tina,
              pasa_por_sal = @pasa_por_sal, madura_antes_de_envasar = @madura_antes_de_envasar
        WHERE id = @id
     `,
@@ -271,6 +298,7 @@ export const MAESTROS = {
     listar: `
       SELECT p.id, p.nombre, p.familia, p.presentacion, p.marca_id, p.activo, p.orden,
              p.unidades_por_bin, p.kilos_por_unidad, p.datos_provisorios,
+             p.litros_leche_por_unidad,
              (SELECT COUNT(*) FROM registros_pallet x WHERE x.producto_id = p.id AND x.anulado = 0)
            + (SELECT COUNT(*) FROM registros_yogur  x WHERE x.producto_id = p.id AND x.anulado = 0)
              AS usos
@@ -307,7 +335,22 @@ export const MAESTROS = {
         return { error: 'marca inválida' }
       }
 
-      return { valores: { nombre, familia, presentacion, marca_id } }
+      // La receta del yogur: leche cruda por unidad producida. Sólo tiene sentido en
+      // yogur —la leche envasada ya descuenta por los litros del pallet, que son los
+      // mismos litros— así que en la familia leche se fuerza el nulo en vez de guardar
+      // un número que descontaría la leche dos veces.
+      const litros =
+        familia === 'yogur'
+          ? receta(cuerpo?.litros_leche_por_unidad, actual?.litros_leche_por_unidad, { tope: 1000 })
+          : { valor: null }
+      if (litros.error) return { error: litros.error }
+
+      return {
+        valores: {
+          nombre, familia, presentacion, marca_id,
+          litros_leche_por_unidad: litros.valor,
+        },
+      }
     },
     // La marca tiene que existir, y eso no lo puede comprobar `leer`, que es sincrónico
     // y no toca la base. Sin esto una marca inventada sale por la clave foránea, que
@@ -315,14 +358,17 @@ export const MAESTROS = {
     referencias: [{ campo: 'marca_id', tabla: 'marcas', etiqueta: 'marca' }],
     duplicado: 'SELECT id FROM productos WHERE nombre = @nombre AND familia = @familia',
     insertar: `
-      INSERT INTO productos (nombre, familia, presentacion, marca_id, activo, orden)
-      VALUES (@nombre, @familia, @presentacion, @marca_id, true, @orden)
+      INSERT INTO productos
+        (nombre, familia, presentacion, marca_id, litros_leche_por_unidad, activo, orden)
+      VALUES
+        (@nombre, @familia, @presentacion, @marca_id, @litros_leche_por_unidad, true, @orden)
     `,
     // Sin `familia`: que no esté en el UPDATE es lo que hace que la regla de arriba no
     // dependa de que nadie se olvide.
     actualizar: `
       UPDATE productos
-         SET nombre = @nombre, presentacion = @presentacion, marca_id = @marca_id
+         SET nombre = @nombre, presentacion = @presentacion, marca_id = @marca_id,
+             litros_leche_por_unidad = @litros_leche_por_unidad
        WHERE id = @id
     `,
     maxOrden: 'SELECT COALESCE(MAX(orden), 0) AS n FROM productos WHERE familia = @familia',

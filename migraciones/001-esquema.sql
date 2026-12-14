@@ -90,6 +90,10 @@ CREATE TABLE productos (
   unidades_por_bin  INTEGER,
   kilos_por_unidad  NUMERIC(6,3),
   datos_provisorios BOOLEAN NOT NULL DEFAULT true,
+  -- Leche cruda que CONSUME una unidad de yogur. Mismo criterio que la receta del
+  -- queso. No confundir con `envases.litros_por_unidad`, que es cuanto producto entra
+  -- en un envase: esto es materia prima que sale del tanque.
+  litros_leche_por_unidad NUMERIC(10,3) CHECK (litros_leche_por_unidad > 0),
   UNIQUE (nombre, familia)
 );
 
@@ -149,6 +153,15 @@ CREATE TABLE tipos_queso (
   dias_optimos      INTEGER,
   dias_maximos      INTEGER,
   dias_provisorios  BOOLEAN NOT NULL DEFAULT true,
+  -- LA RECETA: cuanta leche cruda se lleva una tina de este queso.
+  --
+  -- Por TINA y no por pieza: la tina es un volumen fijo y el rendimiento varia (ver
+  -- `cantidad` mas abajo). Cobrar por pieza haria que la tina que rindio MEJOR
+  -- descontara mas leche, que es al reves de lo que pasa.
+  --
+  -- NULL a proposito: un queso sin receta no descuenta nada, y eso tiene que notarse
+  -- como un dato que falta y no como un cero.
+  litros_leche_por_tina NUMERIC(10,2) CHECK (litros_leche_por_tina > 0),
   activo            BOOLEAN NOT NULL DEFAULT true,
   orden             INTEGER NOT NULL DEFAULT 0,
   CONSTRAINT dias_coherentes CHECK (
@@ -178,6 +191,28 @@ CREATE TABLE tambos (
 -- nosotros. Y va como catálogo en vez de texto libre porque es lo que permite contar
 -- ("¿qué tambo nos manda leche cortada seguido?"): tres operarios escribiendo "cortada",
 -- "Cortada" y "venía cortada" son tres cosas distintas para una consulta.
+-- Cuánta leche cruda hay en el tanque, MEDIDA.
+--
+-- El remanente se calcula sumando lo que entró y restando lo que se consumió, pero esa
+-- cuenta se despega de la realidad: la crema que se separa, las mermas y la leche que
+-- se vende cruda no pasan por ninguna pantalla. Esta tabla es el punto de apoyo —
+-- alguien mide el tanque, carga el número, y el saldo vuelve a arrancar de ahí.
+--
+-- La ÚLTIMA medición no anulada manda. Las anteriores quedan: sirven para ver cuánto
+-- se había despegado la cuenta, que es la única forma de saber si hay una pérdida real
+-- o si falta cargar una receta.
+CREATE TABLE mediciones_tanque (
+  id          INTEGER GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  fecha_hora  TIMESTAMPTZ   NOT NULL,
+  litros      NUMERIC(10,2) NOT NULL CHECK (litros >= 0),
+  observacion TEXT,
+  anulado     BOOLEAN       NOT NULL DEFAULT false,
+  anulado_en  TIMESTAMPTZ
+);
+
+CREATE INDEX ON mediciones_tanque (fecha_hora);
+ALTER TABLE mediciones_tanque ENABLE ROW LEVEL SECURITY;
+
 CREATE TABLE motivos_recepcion (
   id     INTEGER GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
   nombre TEXT    NOT NULL UNIQUE,

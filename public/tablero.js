@@ -16,6 +16,9 @@
 const $ = (s) => document.querySelector(s)
 const REFRESCO = 10000
 const fmt = (n) => (n ?? 0).toLocaleString('es-AR')
+// Dia y mes, sin anio: en una pared el anio no agrega nada y ocupa lugar.
+const diaYMes = (iso) =>
+  new Date(iso).toLocaleDateString('es-AR', { day: '2-digit', month: '2-digit' })
 
 const COLORES_LECHE = ['var(--leche-1)', 'var(--leche-2)', 'var(--leche-3)']
 
@@ -132,6 +135,37 @@ function pintarRecepcion(r) {
   // La máxima, no el promedio: un promedio tibio esconde un camión que llegó caliente.
   if (r.temp_maxima != null) partes.push(`máx ${r.temp_maxima.toFixed(1).replace('.', ',')} °C`)
   $('#recibido-detalle').textContent = partes.join(' · ')
+}
+
+// EL REMANENTE DEL TANQUE.
+//
+// Tres renglones, y los tres hacen falta:
+//   el número  — lo que hay
+//   el detalle — desde cuándo se cuenta y qué se consumió hoy, que es lo que explica
+//                el número; sin eso, 6.000 L no se puede ni creer ni desconfiar
+//   el aviso   — qué recetas faltan. Va en la pared y no escondido en el escritorio:
+//                un remanente al que le falta la receta del cremoso es un número que
+//                todavía no sirve, y eso tiene que verse donde se lo mira.
+function pintarTanque(t) {
+  $('#tanque-litros').textContent = fmt(t.litros)
+
+  const partes = []
+  if (t.medicion) partes.push(`medido el ${diaYMes(t.medicion.fecha_hora)}`)
+  else partes.push('sin medición de tanque')
+  if (t.hoy?.total) partes.push(`hoy se usaron ${fmt(t.hoy.total)} L`)
+  $('#tanque-detalle').textContent = partes.join(' · ')
+
+  const f = t.faltan ?? {}
+  const falta = [...(f.quesos ?? []), ...(f.yogures ?? [])]
+  const aviso = $('#tanque-faltan')
+  aviso.hidden = falta.length === 0
+  if (falta.length) {
+    // Se nombran hasta tres. La lista entera de 19 quesos en una pared es ruido: lo
+    // que hay que entender de un vistazo es que el número está incompleto.
+    const muestra = falta.slice(0, 3).join(', ')
+    const resto = falta.length > 3 ? ` y ${falta.length - 3} más` : ''
+    aviso.textContent = `falta la receta de ${muestra}${resto}: esa producción no descuenta`
+  }
 }
 
 function pintarYogur(y) {
@@ -269,6 +303,7 @@ function pintarAlertas(a) {
 
 const NODOS = {
   recepcion: ['#sec-recepcion'],
+  tanque: ['#sec-tanque'],
   // Los pallets son dos piezas del panel: el total grande y el desglose por marca.
   lecheria: ['#sec-lecheria-total', '#sec-lecheria-marcas'],
   yogur: ['#sec-yogur'],
@@ -292,7 +327,9 @@ function aplicarSecciones(secciones) {
   // Los contenedores que quedan sin ningún hijo visible se van con su título: si no,
   // queda un encabezado anunciando una sección vacía.
   const vacio = (sel) => [...$(sel).children].every((c) => c.hidden)
-  const hayRecepcion = secciones.recepcion !== false
+  // La leche cruda son dos cifras de la misma familia: la que entró y la que queda.
+  // Se pueden apagar por separado, pero para el título del bloque cuentan como una.
+  const hayRecepcion = secciones.recepcion !== false || secciones.tanque !== false
   const hayProduccion = secciones.lecheria !== false || secciones.yogur !== false
   $('#bloque-lecheria').hidden = !hayRecepcion && !hayProduccion
   $('#bloque-pie').hidden = vacio('#bloque-pie')
@@ -302,9 +339,9 @@ function aplicarSecciones(secciones) {
   // buscar un número que no existe.
   $('#titulo-lecheria').textContent =
     hayRecepcion && hayProduccion
-      ? 'Leche cruda recibida · producción de lechería'
+      ? 'Leche cruda · producción de lechería'
       : hayRecepcion
-        ? 'Leche cruda recibida'
+        ? 'Leche cruda'
         : 'Producción de lechería'
 
   // Quién llena el alto sobrante. El circuito del queso si está, porque son cinco
@@ -334,6 +371,7 @@ async function refrescar() {
     $('#latido').className = 'latido vivo'
     aplicarSecciones(d.secciones)
     pintarRecepcion(d.recepcion)
+    pintarTanque(d.tanque)
     pintarLecheria(d.lecheria)
     pintarYogur(d.yogur)
     pintarCircuito(d)

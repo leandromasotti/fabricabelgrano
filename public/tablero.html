@@ -104,6 +104,16 @@
     .recibido .rn { font-size: 5.4vh; font-weight: 800; line-height: 1.05; color: #d8c46a; }
     .recibido .ru { font-size: 1.4vh; color: var(--tenue); }
     .recibido .rd { font-size: 1.4vh; color: var(--tenue); margin-top: .4vh; }
+    /* El remanente usa la misma caja que lo recibido —son la misma unidad y se leen
+       de a pares— pero en el verde de 'bien', no en el dorado de la leche que entra:
+       uno es lo que llegó y el otro es lo que hay. */
+    .recibido.tanque .rn { color: var(--ok); }
+    /* El aviso de que faltan recetas. En ámbar y no en rojo: el número no está mal,
+       está incompleto, y un rojo en la pared lo lee todo el mundo como una urgencia. */
+    .recibido .rf {
+      font-size: 1.3vh; color: #d8a24a; margin-top: .5vh; max-width: 16vw; line-height: 1.4;
+    }
+    .recibido .rf[hidden] { display: none; }
     /* Los yogures son el otro producto de lechería: van al lado, no mezclados con los
        pallets, porque la unidad es distinta (cajas de sachets, no litros). */
     .yogur-caja { min-width: 11vw; }
@@ -197,6 +207,18 @@
           <div class="rn" id="recibido-litros">0</div>
           <div class="ru">litros de leche cruda</div>
           <div class="rd" id="recibido-detalle"></div>
+        </div>
+        <!-- EL REMANENTE. Al lado de "entró hoy" y no en otro bloque: entraron 20.000 y
+             quedan 6.000 cuenta una historia que cada número solo no cuenta.
+             El aviso de recetas faltantes va PEGADO al número, no en una pantalla de
+             configuración: el que mira la pared tiene que ver que el número está flojo
+             en el mismo golpe de vista en que lo lee. -->
+        <div class="recibido tanque" id="sec-tanque">
+          <div class="rt">Queda en el tanque</div>
+          <div class="rn" id="tanque-litros">0</div>
+          <div class="ru">litros de leche cruda</div>
+          <div class="rd" id="tanque-detalle"></div>
+          <div class="rf" id="tanque-faltan" hidden></div>
         </div>
         <div class="gran-total" id="sec-lecheria-total">
           <div class="n" id="pallets-total">0</div>

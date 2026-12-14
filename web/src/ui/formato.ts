@@ -22,6 +22,17 @@ export const dia = (iso: string): Date => new Date(`${iso}T00:00`)
 
 export const fechaCorta = (iso: string): string => dia(iso).toLocaleDateString('es-AR')
 
+/**
+ * La fecha de un INSTANTE (`2026-12-14T16:05:22.064Z`), no de un día de calendario.
+ *
+ * Existe separada de `fechaCorta` porque pasarle un instante a esa devuelve
+ * “Invalid Date”: le agrega `T00:00` a algo que ya tiene hora. Son dos cosas distintas
+ * y el tipo no las distingue —las dos son `string`— así que lo único que las separa es
+ * el nombre de la función.
+ */
+export const fechaDelInstante = (instante: string): string =>
+  new Date(instante).toLocaleDateString('es-AR')
+
 export const fechaLarga = (iso: string): string =>
   dia(iso).toLocaleDateString('es-AR', { weekday: 'short', day: 'numeric', month: 'short' })
 

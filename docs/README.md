@@ -23,6 +23,7 @@ Sistema de seguimiento de producción para fábrica de lácteos y quesos, con ta
 | [16-cargar-de-un-dia-anterior.md](16-cargar-de-un-dia-anterior.md) | **Lo que se olvidaron de anotar ayer, en los seis sectores** |
 | [17-cada-sala-cuenta-lo-suyo.md](17-cada-sala-cuenta-lo-suyo.md) | **La tablet del yogur dejaba de contar los pallets de la sala de leche** |
 | [18-el-excel-y-el-pdf-de-los-informes.md](18-el-excel-y-el-pdf-de-los-informes.md) | **El Excel salía en una sola columna y el PDF recortaba las entregas** |
+| [19-remanente-de-leche.md](19-remanente-de-leche.md) | **Cuánta leche queda en el tanque: la receta de cada queso y la medición** |
 
 ## Fuente
 

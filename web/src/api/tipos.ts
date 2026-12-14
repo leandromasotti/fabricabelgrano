@@ -448,6 +448,14 @@ export interface QuesoMaestro extends Maestro {
   madura_antes_de_envasar: BoolApi
   /** Madura DESPUÉS de envasarse, así que no bloquea nada. Se edita en días de cámara. */
   madura: BoolApi
+  /**
+   * La receta: litros de leche cruda que se lleva UNA TINA de este queso.
+   *
+   * Por tina y no por pieza: la tina es volumen fijo y el rendimiento varía.
+   * `null` = todavía no se sabe, y entonces ese queso no descuenta del tanque. Es
+   * distinto de cero, que afirmaría que no lleva leche.
+   */
+  litros_leche_por_tina: number | null
 }
 
 export interface ProductoMaestro extends Maestro {
@@ -462,6 +470,43 @@ export interface ProductoMaestro extends Maestro {
   unidades_por_bin: number | null
   kilos_por_unidad: number | null
   datos_provisorios: BoolApi
+  /**
+   * Sólo yogur: litros de leche cruda por unidad producida. `null` = no se sabe.
+   * En leche queda siempre en nulo —esa ya descuenta por los litros del pallet.
+   */
+  litros_leche_por_unidad: number | null
+}
+
+/** Lo que devuelve /api/leche/tanque. Ver server/leche.js para cómo sale el saldo. */
+export interface Tanque {
+  /** El remanente: la última medición, más lo que entró, menos lo que se consumió. */
+  litros: number
+  medicion: { id: number; fecha_hora: string; litros: number; observacion: string | null } | null
+  desde: string
+  entro: { litros: number; entregas: number }
+  consumio: {
+    total: number
+    queseria: { litros: number; tinas: number }
+    lecheria: { litros: number; pallets: number }
+    yogur: { litros: number; registros: number }
+  }
+  /** Todo lo que hace que el número de arriba sea menos confiable de lo que parece. */
+  faltan: {
+    quesos: string[]
+    yogures: string[]
+    tinas_sin_receta: number
+    yogur_sin_receta: number
+    pallets_sin_litros: number
+  }
+  hoy: { queseria: number; lecheria: number; yogur: number; total: number }
+}
+
+export interface MedicionTanque {
+  id: number
+  fecha_hora: string
+  litros: number
+  observacion: string | null
+  anulado: BoolApi
 }
 
 export interface Maestros {

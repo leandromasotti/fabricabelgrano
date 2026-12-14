@@ -5,6 +5,7 @@ import { db, ahora, avisarMotor } from './db.js'
 import { programarBackups } from './backup.js'
 import { acceso, avisarAcceso } from './acceso.js'
 import { montarMaestros } from './maestros.js'
+import { montarLeche } from './leche.js'
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..')
 const app = express()
@@ -224,6 +225,11 @@ function anteriorALaTina(dia, tina) {
 // ABM de datos maestros. Vive en su propio módulo: son cuatro recursos con la misma
 // forma y meterlos acá sumaría 300 líneas repetidas a un archivo que ya tiene 2.200.
 montarMaestros(app, db)
+
+// La leche que queda en el tanque. También en su propio módulo: es una cuenta con
+// reglas propias —qué descuenta, desde cuándo, qué receta falta— y el tablero la
+// necesita entera, así que devuelve las dos funciones en vez de sólo montar rutas.
+const leche = montarLeche(app, db, { ahora, hoyLocal })
 
 // ---------------------------------------------------------------- catalogo
 
@@ -3096,6 +3102,11 @@ app.get('/api/tablero', async (_req, res) => {
     fecha: hoy,
 
     recepcion: await qTab.recibidoHoy.get(hoy),
+
+    // Lo que queda en el tanque. Va al lado de lo que entró porque las dos cifras se
+    // leen juntas: entraron 20.000 y quedan 6.000 cuenta una historia que cada número
+    // solo no cuenta. Ver server/leche.js para de dónde sale el saldo.
+    tanque: { ...(await leche.estadoDelTanque()), hoy: await leche.consumoDeHoy() },
 
     lecheria: await (async () => {
       const detalle = await qTab.palletsHoy.all(hoy)

@@ -1,0 +1,232 @@
+// Cuánta leche cruda queda en el tanque.
+//
+//   "En el tablero de control queremos ir teniendo el remanente de leche que hay en la
+//    fábrica, y a medida que se van haciendo quesos se va descontando. El lunes cuando
+//    arranca la semana quieren conocer el remanente que tienen para tomar medidas."
+//   — Leandro, 14/12/2026, trayendo el pedido de Alexis
+//
+// POR QUÉ ES UN SALDO Y NO UN NÚMERO DEL DÍA
+//
+// "Entró hoy menos consumido hoy" el lunes a las siete de la mañana da cero, que es
+// justo la hora a la que lo quieren mirar. La leche que llegó el sábado está en el
+// tanque. El saldo tiene que arrastrar.
+//
+// POR QUÉ HACE FALTA MEDIR EL TANQUE
+//
+// La cuenta se despega de la realidad y no es culpa de nadie: la crema que se separa,
+// las mermas, la leche que se vende cruda y lo que simplemente no se cargó no pasan por
+// ninguna pantalla. Un saldo que arrastra desde el primer día acumula todo eso y en unas
+// semanas nadie lo mira más. La medición es el punto de apoyo: alguien mira el tanque,
+// carga el número, y la cuenta vuelve a arrancar de ahí.
+//
+// POR QUÉ LA RECETA ES POR TINA Y NO POR PIEZA
+//
+// La tina es un volumen fijo de leche; lo que varía es cuántas piezas salen (117 / 120 /
+// 124 según la altura de la masa, dice el esquema). Si la receta fuera por pieza, la
+// tina que rindió MEJOR descontaría más leche, que es al revés de lo que pasó.
+//
+// QUÉ DESCUENTA, Y POR QUÉ ESTOS TRES
+//
+//   - las tinas de quesería, por receta (`tipos_queso.litros_leche_por_tina`)
+//   - los pallets de lechería, por sus litros, que ya están cargados en cada registro
+//   - el yogur, por receta (`productos.litros_leche_por_unidad`)
+//
+// Son los tres lugares donde la leche sale del tanque para convertirse en algo. Si
+// faltara uno, el remanente quedaría ALTO —diría que hay leche que no hay— y sobre ese
+// número se toman decisiones de compra.
+//
+// LO QUE FALTA SE DICE, NO SE ASUME CERO
+//
+// Un queso sin receta no descuenta nada. Eso no se puede distinguir de "este queso no
+// lleva leche" mirando el total, así que el cálculo devuelve la lista de lo que no tiene
+// receta y el tablero la muestra. Un remanente con recetas faltantes es un número que
+// todavía no sirve, y tiene que verse que no sirve.
+
+// Sin ninguna medición cargada, la cuenta arranca del principio de los tiempos con el
+// tanque en cero. No es una suposición sobre la fábrica: es lo único honesto que se
+// puede decir antes de que alguien lo mida.
+const DESDE_SIEMPRE = '0001-01-01T00:00:00.000Z'
+
+export function montarLeche(app, db, { ahora, hoyLocal }) {
+  const q = {
+    ultimaMedicion: db.prepare(`
+      SELECT id, fecha_hora, litros, observacion
+        FROM mediciones_tanque
+       WHERE anulado = 0
+       ORDER BY fecha_hora DESC, id DESC
+       LIMIT 1
+    `),
+    historial: db.prepare(`
+      SELECT id, fecha_hora, litros, observacion, anulado
+        FROM mediciones_tanque
+       ORDER BY fecha_hora DESC, id DESC
+       LIMIT 50
+    `),
+    medir: db.prepare(
+      'INSERT INTO mediciones_tanque (fecha_hora, litros, observacion) VALUES (@fecha_hora, @litros, @observacion)'
+    ),
+    anular: db.prepare(
+      'UPDATE mediciones_tanque SET anulado = 1, anulado_en = ? WHERE id = ? AND anulado = 0'
+    ),
+
+    // Las cuatro cuentas van desde la última medición hacia adelante, y el corte es por
+    // `fecha_hora` y no por cuándo se tecleó: si alguien mide el tanque a las 10 y a las
+    // 11 carga una tina de AYER, esa leche ya estaba descontada en lo que se midió.
+    entro: db.prepare(`
+      SELECT COALESCE(SUM(litros), 0) AS litros, COUNT(*) AS n
+        FROM recepciones
+       WHERE anulado = 0 AND fecha_hora > ?
+    `),
+    // Los pallets ya traen sus litros. Los que están en nulo son los de un formato cuya
+    // equivalencia todavía no se cargó: se cuentan aparte para poder decirlo.
+    envasado: db.prepare(`
+      SELECT COALESCE(SUM(litros), 0) AS litros, COUNT(*) AS n,
+             SUM(CASE WHEN litros IS NULL THEN 1 ELSE 0 END) AS sin_litros
+        FROM registros_pallet
+       WHERE anulado = 0 AND fecha_hora > ?
+    `),
+    queseria: db.prepare(`
+      SELECT COALESCE(SUM(q.litros_leche_por_tina), 0) AS litros,
+             COUNT(*) AS n,
+             SUM(CASE WHEN q.litros_leche_por_tina IS NULL THEN 1 ELSE 0 END) AS sin_receta
+        FROM tinas t
+        JOIN tipos_queso q ON q.id = t.tipo_queso_id
+       WHERE t.anulado = 0 AND t.fecha_hora > ?
+    `),
+    yogur: db.prepare(`
+      SELECT COALESCE(SUM(y.unidades * p.litros_leche_por_unidad), 0) AS litros,
+             COUNT(*) AS n,
+             SUM(CASE WHEN p.litros_leche_por_unidad IS NULL THEN 1 ELSE 0 END) AS sin_receta
+        FROM registros_yogur y
+        JOIN productos p ON p.id = y.producto_id
+       WHERE y.anulado = 0 AND y.fecha_hora > ?
+    `),
+
+    // Qué recetas faltan. Sólo de lo que está ACTIVO: un queso dado de baja que nunca
+    // tuvo receta no es un pendiente, es historia.
+    quesosSinReceta: db.prepare(`
+      SELECT nombre FROM tipos_queso
+       WHERE activo = 1 AND litros_leche_por_tina IS NULL
+       ORDER BY orden, nombre
+    `),
+    yogursSinReceta: db.prepare(`
+      SELECT nombre FROM productos
+       WHERE activo = 1 AND familia = 'yogur' AND litros_leche_por_unidad IS NULL
+       ORDER BY orden, nombre
+    `),
+
+    // Lo del día, para el tablero: cuánto se consumió desde las 00:00 de hoy. Es otra
+    // pregunta que el saldo y por eso es otra consulta —"cuánto queda" y "cuánto se usó
+    // hoy" se leen juntas pero no son la misma cuenta.
+    consumoDelDia: db.prepare(`
+      SELECT
+        (SELECT COALESCE(SUM(q.litros_leche_por_tina), 0)
+           FROM tinas t JOIN tipos_queso q ON q.id = t.tipo_queso_id
+          WHERE t.anulado = 0 AND date(t.fecha_hora, 'localtime') = ?) AS queseria,
+        (SELECT COALESCE(SUM(litros), 0)
+           FROM registros_pallet
+          WHERE anulado = 0 AND date(fecha_hora, 'localtime') = ?) AS lecheria,
+        (SELECT COALESCE(SUM(y.unidades * p.litros_leche_por_unidad), 0)
+           FROM registros_yogur y JOIN productos p ON p.id = y.producto_id
+          WHERE y.anulado = 0 AND date(y.fecha_hora, 'localtime') = ?) AS yogur
+    `),
+  }
+
+  // Redondeo a litro entero. La leche se mide en litros, no en mililitros: un remanente
+  // con tres decimales se lee como una precisión que la medición del tanque no tiene.
+  const litros = (n) => Math.round(Number(n ?? 0))
+
+  /** El saldo, con de dónde sale cada parte. Lo usan el endpoint y el tablero. */
+  async function estadoDelTanque() {
+    const medicion = await q.ultimaMedicion.get()
+    const desde = medicion?.fecha_hora ?? DESDE_SIEMPRE
+
+    const [entro, envasado, queseria, yogur, quesosSinReceta, yogursSinReceta] = await Promise.all([
+      q.entro.get(desde),
+      q.envasado.get(desde),
+      q.queseria.get(desde),
+      q.yogur.get(desde),
+      q.quesosSinReceta.all(),
+      q.yogursSinReceta.all(),
+    ])
+
+    const salida = litros(queseria.litros) + litros(envasado.litros) + litros(yogur.litros)
+    const base = litros(medicion?.litros ?? 0)
+
+    return {
+      // El número de la pared.
+      litros: base + litros(entro.litros) - salida,
+      // Desde cuándo se está contando. Sin esto, el número no se puede auditar: "quedan
+      // 12.000 L" no dice nada si no se sabe que arranca de la medición del lunes.
+      medicion: medicion
+        ? { id: medicion.id, fecha_hora: medicion.fecha_hora, litros: litros(medicion.litros), observacion: medicion.observacion }
+        : null,
+      desde,
+      entro: { litros: litros(entro.litros), entregas: entro.n },
+      consumio: {
+        total: salida,
+        queseria: { litros: litros(queseria.litros), tinas: queseria.n },
+        lecheria: { litros: litros(envasado.litros), pallets: envasado.n },
+        yogur: { litros: litros(yogur.litros), registros: yogur.n },
+      },
+      // Todo lo que hace que el número de arriba sea menos confiable de lo que parece.
+      // Va junto y explícito: si esto se mirara sólo en una pantalla de configuración,
+      // el de la pared leería un número roto sin enterarse.
+      faltan: {
+        quesos: quesosSinReceta.map((r) => r.nombre),
+        yogures: yogursSinReceta.map((r) => r.nombre),
+        // Registros ya cargados que no pudieron descontar nada.
+        tinas_sin_receta: Number(queseria.sin_receta ?? 0),
+        yogur_sin_receta: Number(yogur.sin_receta ?? 0),
+        pallets_sin_litros: Number(envasado.sin_litros ?? 0),
+      },
+    }
+  }
+
+  /** Lo que consumió cada sector HOY. Para el tablero, al lado de lo que entró. */
+  async function consumoDeHoy() {
+    const hoy = hoyLocal()
+    const c = await q.consumoDelDia.get(hoy, hoy, hoy)
+    const parte = {
+      queseria: litros(c.queseria),
+      lecheria: litros(c.lecheria),
+      yogur: litros(c.yogur),
+    }
+    return { ...parte, total: parte.queseria + parte.lecheria + parte.yogur }
+  }
+
+  app.get('/api/leche/tanque', async (_req, res) => {
+    res.json({ ...(await estadoDelTanque()), hoy: await consumoDeHoy() })
+  })
+
+  app.get('/api/leche/mediciones', async (_req, res) => {
+    res.json(await q.historial.all())
+  })
+
+  app.post('/api/leche/mediciones', async (req, res) => {
+    const n = Number(req.body?.litros)
+    // Se acepta el cero: un tanque vacío es un dato, y es justo el que hay que poder
+    // cargar un lunes a la mañana antes de que llegue el primer camión.
+    if (!Number.isFinite(n) || n < 0) return res.status(400).json({ error: 'litros inválidos' })
+    if (n > 1_000_000) return res.status(400).json({ error: 'litros fuera de rango' })
+    const observacion = typeof req.body?.observacion === 'string' ? req.body.observacion.trim() : ''
+    await q.medir.run({
+      fecha_hora: ahora(),
+      litros: Math.round(n * 100) / 100,
+      observacion: observacion || null,
+    })
+    res.status(201).json({ ...(await estadoDelTanque()), hoy: await consumoDeHoy() })
+  })
+
+  // Anular y no editar, por lo mismo que en todo el resto: una medición es algo que
+  // pasó. La corrección es cargar otra, que pasa a mandar por ser la última.
+  app.post('/api/leche/mediciones/:id/anular', async (req, res) => {
+    const r = await q.anular.run(ahora(), Number(req.params.id))
+    if (r.changes === 0) return res.status(404).json({ error: 'no existe o ya estaba anulada' })
+    res.json({ ...(await estadoDelTanque()), hoy: await consumoDeHoy() })
+  })
+
+  // El tablero lo pide junto con todo lo demás, no por separado: ya hace un fetch cada
+  // diez segundos y un segundo viaje sólo para esto duplicaría el tráfico de la pared.
+  return { estadoDelTanque, consumoDeHoy }
+}

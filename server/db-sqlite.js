@@ -411,6 +411,24 @@ sqlite.exec(`
   );
 
   CREATE INDEX IF NOT EXISTS idx_maduracion_tina ON movimientos_maduracion(tina_id);
+
+  -- Cuanta leche cruda hay en el tanque, MEDIDA.
+  --
+  -- El saldo se calcula sumando lo que entro y restando lo que se consumio, pero esa
+  -- cuenta se despega de la realidad: la crema que se separa, las mermas y la leche
+  -- que se vende cruda no pasan por ninguna pantalla. Esta tabla es el punto de
+  -- apoyo: alguien mide el tanque, carga el numero, y el saldo vuelve a arrancar de
+  -- ahi. La ULTIMA medicion no anulada manda; las anteriores quedan como historial.
+  CREATE TABLE IF NOT EXISTS mediciones_tanque (
+    id          INTEGER PRIMARY KEY,
+    fecha_hora  TEXT NOT NULL,
+    litros      REAL NOT NULL,
+    observacion TEXT,
+    anulado     INTEGER NOT NULL DEFAULT 0,
+    anulado_en  TEXT
+  );
+
+  CREATE INDEX IF NOT EXISTS idx_mediciones_tanque ON mediciones_tanque(fecha_hora);
 `)
 
 // Migracion de columnas nuevas sobre bases que ya existen. SQLite no tiene
@@ -457,6 +475,16 @@ agregarColumna('recepciones', 'acidez', 'REAL')
 agregarColumna('tipos_queso', 'pasa_por_sal', 'INTEGER NOT NULL DEFAULT 1')
 agregarColumna('tipos_queso', 'madura_antes_de_envasar', 'INTEGER NOT NULL DEFAULT 0')
 
+// LA RECETA: cuanta leche cruda se lleva una tina de este queso.
+//
+// Por TINA y no por pieza. La tina es un volumen fijo y el rendimiento varia (117 /
+// 120 / 124 piezas segun la altura de la masa), asi que cobrar por pieza haria que la
+// tina que rindio MEJOR descontara mas leche, que es al reves de lo que pasa.
+//
+// Nullable a proposito: un queso sin receta no descuenta nada, y eso tiene que notarse
+// como un dato que falta y no como un cero. El tablero avisa cuales faltan.
+agregarColumna('tipos_queso', 'litros_leche_por_tina', 'REAL')
+
 // Equivalencia de un pallet en litros, confirmada por el cliente (2026-09-13):
 // 70 cajas de 12 litros = 840 litros por pallet.
 //
@@ -499,6 +527,13 @@ agregarColumna('productos', 'datos_provisorios', 'INTEGER NOT NULL DEFAULT 1')
 // `marca_id` en NULL significa "lo hacen todas las marcas de la familia", que es el caso
 // normal; con valor, el producto es de una sola marca. Los potes son solo de una.
 agregarColumna('productos', 'presentacion', "TEXT NOT NULL DEFAULT 'bin'")
+
+// La misma receta para el yogur, por unidad producida. `unidades` es NOT NULL en
+// registros_yogur y `kilos` no, asi que la unidad es la base confiable.
+//
+// OJO con el nombre: `envases.litros_por_unidad` es otra cosa (cuanto producto entra
+// en un envase). Esto es leche cruda que se CONSUME, por eso dice `litros_leche_`.
+agregarColumna('productos', 'litros_leche_por_unidad', 'REAL')
 agregarColumna('productos', 'unidades_por_bulto', 'INTEGER')
 agregarColumna('productos', 'marca_id', 'INTEGER REFERENCES marcas(id)')
 

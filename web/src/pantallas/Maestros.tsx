@@ -762,6 +762,21 @@ function FilaMarca({ marca: m }: { marca: MarcaMaestro }) {
 
 // ---------------------------------------------------------------- quesos
 
+/**
+ * La receta en pantalla: texto vacío = “todavía no se sabe”, no cero.
+ *
+ * La distinción es todo el punto. Un queso sin receta no descuenta leche del tanque y
+ * el tablero lo avisa; un queso con receta cero estaría afirmando que no lleva leche,
+ * y el remanente quedaría mal sin que nadie se entere. El servidor rechaza el cero.
+ */
+const aTexto = (n: number | null) => (n == null ? '' : String(n))
+const aNumero = (t: string) => (t.trim() === '' ? null : Number(t))
+const recetaValida = (t: string) => {
+  if (t.trim() === '') return true
+  const n = Number(t)
+  return Number.isFinite(n) && n > 0
+}
+
 const PASTAS = [
   { clave: 'blando', nombre: 'Blando' },
   { clave: 'semiduro', nombre: 'Semiduro' },
@@ -792,6 +807,49 @@ function recorrido(c: Circuito) {
   // después de producirse no aparece en ninguna pantalla más.
   pasos.push(c.se_envasa ? 'envasado' : 'queda terminado')
   return pasos.join(' → ')
+}
+
+/**
+ * El campo de la receta, con su unidad al lado.
+ *
+ * La unidad va escrita y no sólo en el placeholder: “5000” sin nada al lado se puede
+ * leer como litros por pieza, y esa confusión es exactamente la que arruina el
+ * remanente. Vacío se muestra como “falta” porque es un pendiente, no un valor.
+ */
+function Receta({
+  valor,
+  alCambiar,
+  etiqueta,
+  unidad = 'L por tina',
+  paso = '1',
+}: {
+  valor: string
+  alCambiar: (v: string) => void
+  etiqueta: string
+  unidad?: string
+  paso?: string
+}) {
+  const falta = valor.trim() === ''
+  const mal = !recetaValida(valor)
+  return (
+    <span className="flex items-center gap-1.5">
+      <input
+        type="number"
+        min={0}
+        step={paso}
+        value={valor}
+        aria-label={etiqueta}
+        placeholder="—"
+        onChange={(e) => alCambiar(e.target.value)}
+        className={`w-24 rounded-md border bg-superficie px-2 py-1.5 text-right text-[14px] tabular-nums ${
+          mal ? 'border-alerta text-alerta' : 'border-eje text-tinta'
+        }`}
+      />
+      <span className={`text-[12px] whitespace-nowrap ${falta ? 'text-atencion' : 'text-tinta-suave'}`}>
+        {falta ? `falta: ${unidad}` : unidad}
+      </span>
+    </span>
+  )
 }
 
 function Tilde({
@@ -855,6 +913,7 @@ function Quesos({ quesos }: { quesos: QuesoMaestro[] }) {
   const crear = useCrearMaestro()
   const [nombre, setNombre] = useState('')
   const [pasta, setPasta] = useState('blando')
+  const [litros, setLitros] = useState('')
   // Lo mismo que hace el servidor cuando no se le dice nada: el queso más común de la
   // casa. El que no pasa por sal es la excepción y se destilda a propósito.
   const [circuito, setCircuito] = useState<Circuito>({
@@ -866,7 +925,7 @@ function Quesos({ quesos }: { quesos: QuesoMaestro[] }) {
   return (
     <Panel
       titulo="Quesos"
-      nota="Qué se produce en quesería y por dónde pasa. Los días de cámara se cargan en “Días de maduración”, no acá"
+      nota="Qué se produce en quesería, por dónde pasa y cuánta leche se lleva cada tina. Los días de cámara se cargan en “Días de maduración”, no acá"
     >
       <ul className="flex flex-col">
         {quesos.map((q) => (
@@ -879,11 +938,20 @@ function Quesos({ quesos }: { quesos: QuesoMaestro[] }) {
         puedeCrear={nombre.trim().length > 0}
         alCrear={() =>
           crear.mutate(
-            { tipo: 'tipos_queso', datos: { nombre: nombre.trim(), familia: pasta, ...circuito } },
+            {
+              tipo: 'tipos_queso',
+              datos: {
+                nombre: nombre.trim(),
+                familia: pasta,
+                litros_leche_por_tina: aNumero(litros),
+                ...circuito,
+              },
+            },
             {
               onSuccess: () => {
                 setNombre('')
                 setPasta('blando')
+                setLitros('')
                 setCircuito({ se_envasa: true, pasa_por_sal: true, madura_antes_de_envasar: false })
               },
             },
@@ -892,6 +960,7 @@ function Quesos({ quesos }: { quesos: QuesoMaestro[] }) {
       >
         <Entrada valor={nombre} alCambiar={setNombre} etiqueta="Nombre del queso" ancho="w-56" placeholder="Nombre" />
         <Elegir valor={pasta} alCambiar={setPasta} etiqueta="Pasta del queso nuevo" opciones={PASTAS} />
+        <Receta valor={litros} alCambiar={setLitros} etiqueta="Litros de leche por tina del queso nuevo" />
         <Tildes valor={circuito} alCambiar={setCircuito} nombre="ese queso" />
         <span className="text-[12px] whitespace-nowrap text-tinta-suave">{recorrido(circuito)}</span>
       </Alta>
@@ -902,6 +971,7 @@ function Quesos({ quesos }: { quesos: QuesoMaestro[] }) {
 function FilaQueso({ queso: q }: { queso: QuesoMaestro }) {
   const [nombre, setNombre] = useState(q.nombre)
   const [pasta, setPasta] = useState(q.familia)
+  const [litros, setLitros] = useState(aTexto(q.litros_leche_por_tina))
   const [circuito, setCircuito] = useState<Circuito>({
     se_envasa: Boolean(q.se_envasa),
     pasa_por_sal: Boolean(q.pasa_por_sal),
@@ -917,8 +987,12 @@ function FilaQueso({ queso: q }: { queso: QuesoMaestro }) {
     (k) => circuito[k] === guardado[k],
   )
   const cambio =
-    (nombre.trim() !== q.nombre || pasta !== q.familia || !igualCircuito) &&
-    nombre.trim().length > 0
+    (nombre.trim() !== q.nombre ||
+      pasta !== q.familia ||
+      litros !== aTexto(q.litros_leche_por_tina) ||
+      !igualCircuito) &&
+    nombre.trim().length > 0 &&
+    recetaValida(litros)
 
   return (
     <Fila
@@ -934,7 +1008,12 @@ function FilaQueso({ queso: q }: { queso: QuesoMaestro }) {
           {
             tipo: 'tipos_queso',
             id: q.id,
-            datos: { nombre: nombre.trim(), familia: pasta, ...circuito },
+            datos: {
+              nombre: nombre.trim(),
+              familia: pasta,
+              litros_leche_por_tina: aNumero(litros),
+              ...circuito,
+            },
           },
           { onSuccess: () => avisar('guardado') },
         )
@@ -942,6 +1021,11 @@ function FilaQueso({ queso: q }: { queso: QuesoMaestro }) {
     >
       <Entrada valor={nombre} alCambiar={setNombre} etiqueta={`Nombre de ${q.nombre}`} ancho="w-56" />
       <Elegir valor={pasta} alCambiar={setPasta} etiqueta={`Pasta de ${q.nombre}`} opciones={PASTAS} />
+      <Receta
+        valor={litros}
+        alCambiar={setLitros}
+        etiqueta={`Litros de leche por tina de ${q.nombre}`}
+      />
       <Tildes valor={circuito} alCambiar={setCircuito} nombre={q.nombre} />
       {/* Un renglón propio abajo, y no una columna más.
           Con los tres tildes al lado, el recorrido no entraba y empujaba a "Guardar"
@@ -1017,6 +1101,7 @@ function FamiliaProductos({
   const [nombre, setNombre] = useState('')
   const [presentacion, setPresentacion] = useState('bin')
   const [marca, setMarca] = useState('')
+  const [litros, setLitros] = useState('')
   const esYogur = familia.clave === 'yogur'
 
   return (
@@ -1045,7 +1130,7 @@ function FamiliaProductos({
       <Alta
         titulo={`Agregar producto de ${familia.nombre.toLowerCase()}`}
         crear={crear}
-        puedeCrear={nombre.trim().length > 0}
+        puedeCrear={nombre.trim().length > 0 && recetaValida(litros)}
         alCrear={() =>
           crear.mutate(
             {
@@ -1055,6 +1140,7 @@ function FamiliaProductos({
                 familia: familia.clave,
                 presentacion,
                 marca_id: marca === '' ? null : Number(marca),
+                ...(esYogur ? { litros_leche_por_unidad: aNumero(litros) } : {}),
               },
             },
             {
@@ -1062,6 +1148,7 @@ function FamiliaProductos({
                 setNombre('')
                 setPresentacion('bin')
                 setMarca('')
+                setLitros('')
               },
             },
           )
@@ -1092,6 +1179,18 @@ function FamiliaProductos({
           actual={undefined}
           etiqueta="Marca del producto nuevo"
         />
+        {/* La receta es sólo del yogur. La leche envasada ya descuenta por los litros
+            del pallet, que son los mismos litros: una receta acá los contaría dos
+            veces y el remanente quedaría más bajo que la realidad. */}
+        {esYogur && (
+          <Receta
+            valor={litros}
+            alCambiar={setLitros}
+            etiqueta="Litros de leche por unidad del producto nuevo"
+            unidad="L de leche por unidad"
+            paso="0.001"
+          />
+        )}
       </Alta>
     </section>
   )
@@ -1147,12 +1246,17 @@ function FilaProducto({
   const [nombre, setNombre] = useState(p.nombre)
   const [presentacion, setPresentacion] = useState(p.presentacion)
   const [marca, setMarca] = useState(p.marca_id === null ? '' : String(p.marca_id))
+  const [litros, setLitros] = useState(aTexto(p.litros_leche_por_unidad))
   const esYogur = p.familia === 'yogur'
   const marcaGuardada = p.marca_id === null ? '' : String(p.marca_id)
 
   const cambio =
-    (nombre.trim() !== p.nombre || presentacion !== p.presentacion || marca !== marcaGuardada) &&
-    nombre.trim().length > 0
+    (nombre.trim() !== p.nombre ||
+      presentacion !== p.presentacion ||
+      marca !== marcaGuardada ||
+      (esYogur && litros !== aTexto(p.litros_leche_por_unidad))) &&
+    nombre.trim().length > 0 &&
+    recetaValida(litros)
 
   return (
     <Fila
@@ -1172,6 +1276,7 @@ function FilaProducto({
               nombre: nombre.trim(),
               presentacion,
               marca_id: marca === '' ? null : Number(marca),
+              ...(esYogur ? { litros_leche_por_unidad: aNumero(litros) } : {}),
             },
           },
           { onSuccess: () => avisar('guardado') },
@@ -1185,6 +1290,15 @@ function FilaProducto({
           alCambiar={setPresentacion}
           etiqueta={`Cómo se cuenta ${p.nombre}`}
           opciones={PRESENTACIONES}
+        />
+      )}
+      {esYogur && (
+        <Receta
+          valor={litros}
+          alCambiar={setLitros}
+          etiqueta={`Litros de leche por unidad de ${p.nombre}`}
+          unidad="L de leche por unidad"
+          paso="0.001"
         />
       )}
       <ElegirMarca

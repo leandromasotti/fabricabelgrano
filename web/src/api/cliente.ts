@@ -17,6 +17,8 @@ import type {
   SeccionTablero,
   TipoMaestro,
   Tambo,
+  Tanque,
+  MedicionTanque,
 } from './tipos'
 
 export class ErrorApi extends Error {
@@ -87,6 +89,8 @@ export const claves = {
   maestros: () => ['maestros'] as const,
   quesosDias: () => ['quesos-dias'] as const,
   envases: () => ['envases'] as const,
+  tanque: () => ['tanque'] as const,
+  mediciones: () => ['mediciones-tanque'] as const,
 }
 
 export function useReporte(params: { desde: string; hasta: string; queso?: string }) {
@@ -161,6 +165,51 @@ export function useAnularEntrega() {
   return useMutation({
     mutationFn: (id: number) => enviar<unknown>(`/api/recepciones/${id}/anular`),
     onSuccess: () => void qc.invalidateQueries({ queryKey: ['leche-cruda'] }),
+  })
+}
+
+/**
+ * La leche que queda en el tanque.
+ *
+ * Se refresca sola cada minuto: es un saldo que cambia cada vez que alguien carga una
+ * tina o una entrega, y la pantalla se queda abierta durante la mañana.
+ */
+export function useTanque() {
+  return useQuery({
+    queryKey: claves.tanque(),
+    queryFn: () => traer<Tanque>('/api/leche/tanque'),
+    refetchInterval: 60_000,
+  })
+}
+
+export function useMediciones() {
+  return useQuery({
+    queryKey: claves.mediciones(),
+    queryFn: () => traer<MedicionTanque[]>('/api/leche/mediciones'),
+  })
+}
+
+/** Medir el tanque: el punto de apoyo que vuelve a sincronizar el saldo con lo real. */
+export function useMedirTanque() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (datos: { litros: number; observacion: string }) =>
+      enviar<Tanque>('/api/leche/mediciones', datos),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: claves.tanque() })
+      void qc.invalidateQueries({ queryKey: claves.mediciones() })
+    },
+  })
+}
+
+export function useAnularMedicion() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (id: number) => enviar<Tanque>(`/api/leche/mediciones/${id}/anular`),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: claves.tanque() })
+      void qc.invalidateQueries({ queryKey: claves.mediciones() })
+    },
   })
 }
 
