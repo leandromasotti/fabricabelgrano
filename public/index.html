@@ -26,6 +26,9 @@
     a.card:hover { border-color: var(--acento); }
     a.card .n { font-size: 22px; font-weight: 700; }
     a.card .d { font-size: 15px; color: var(--texto-tenue); margin-top: 4px; }
+    /* La URL de ejemplo es una palabra sola y larga: se salía 27 px del borde de la
+       tarjeta en todos los anchos. Que corte donde haga falta. */
+    a.card code { overflow-wrap: anywhere; }
   </style>
 </head>
 <body>
@@ -46,6 +49,21 @@
           según falten, y el total abajo. Convive con la de arriba hasta que se apruebe.
         </div>
       </a>
+      <!-- Cada tablet compartida va justo antes de los dos sectores que combina: la
+           lista sigue el orden del circuito.
+
+           Las dos que hay son las dos que la fábrica pidió. Cualquier otra combinación
+           se arma cambiando ?sectores= en la URL, y no hace falta tocar nada acá; pero
+           una combinación que SE USA tiene que ser un link y no un ejemplo adentro de un
+           comentario, porque si no, el que viene a abrir la tablet del yogur no la
+           encuentra. Que es exactamente lo que pasó. -->
+      <a class="card" href="/planta.html?sectores=yogures,lecheria">
+        <div class="n">Tablet compartida · yogures y lechería</div>
+        <div class="d">
+          En la sala del yogur también se arman pallets de leche, así que esa tablet
+          necesita los dos sectores
+        </div>
+      </a>
       <a class="card" href="/lecheria.html">
         <div class="n">Lechería · leches</div>
         <div class="d">Pallets por marca, tipo y formato de envase</div>
@@ -54,12 +72,10 @@
         <div class="n">Lechería · yogures</div>
         <div class="d">Cajas de vainilla y frutilla</div>
       </a>
-      <!-- Va acá, justo antes de los dos sectores que combina: la lista sigue el orden
-           del circuito y esta tablet cubre quesería y saladero. -->
       <a class="card" href="/planta.html">
-        <div class="n">Tablet compartida</div>
+        <div class="n">Tablet compartida · quesería y saladero</div>
         <div class="d">
-          Una tablet para quesería y saladero, con vuelta al inicio. Para otra
+          Están uno al lado del otro y no siempre justifican dos tablets. Para otra
           combinación: <code>/planta.html?sectores=envasado,maduracion</code>
         </div>
       </a>
