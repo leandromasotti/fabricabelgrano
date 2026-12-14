@@ -428,7 +428,9 @@ h1 {
 
 /* Litros y temperatura en la misma pantalla, un solo teclado. El campo activo se
    resalta, y con el numpad se pasa de uno al otro con Enter. */
-.dos-campos { display: flex; gap: 16px; }
+/* Tres casillas de 190 px entran holgadas en la tablet (1280), pero se envuelven si
+   la pantalla es más angosta: antes eran dos y la regla no tenía que preverlo. */
+.campos { display: flex; flex-wrap: wrap; justify-content: center; gap: 16px; }
 
 .campo {
   min-width: 190px;

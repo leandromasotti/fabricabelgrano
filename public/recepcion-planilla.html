@@ -44,23 +44,36 @@
       </div>
     </section>
 
-    <!-- Una celda abierta: litros y temperatura JUNTOS.
+    <!-- Una celda abierta: litros, temperatura y acidez JUNTOS.
          La temperatura está cargada en el 100% de las entregas y es control de calidad;
          sacarla para simplificar la planilla sería perder el dato. Acá no estorba: son
-         dos casillas y un solo teclado, y con el numpad se pasa de una a otra con Enter. -->
+         tres casillas y un solo teclado, y con el numpad se pasa de una a otra con Enter.
+
+         La acidez entró el 14/12, pedida por Alexis: estaba en /recepcion.html y acá no,
+         así que el puesto que copia el ticket no tenía dónde anotarla y el ensayo se
+         perdía igual que antes. Va ÚLTIMA y es OPCIONAL, como en la otra pantalla: no
+         toda entrega pasa por el laboratorio, y un 15,0 inventado es peor que un vacío.
+         Lo que la traba no es la acidez sino los litros. -->
     <section class="paso" id="paso-carga" hidden>
       <p class="pregunta" id="titulo-carga">Cargar entrega</p>
       <div class="centrado">
-        <div class="dos-campos">
+        <div class="campos">
           <button class="campo" id="campo-litros">
             <span class="valor vacio" id="litros-valor">0</span>
             <span class="unidad">litros</span>
           </button>
           <button class="campo" id="campo-temp">
             <span class="valor vacio" id="temp-valor">0,0</span>
-            <span class="unidad">grados</span>
+            <span class="unidad">°C temperatura</span>
+          </button>
+          <!-- La unidad dice qué es cada casilla y no sólo "grados": con dos casillas
+               de grados al lado, "grados" a secas no distingue una de la otra. -->
+          <button class="campo" id="campo-acidez">
+            <span class="valor vacio" id="acidez-valor">0,0</span>
+            <span class="unidad">°D acidez</span>
           </button>
         </div>
+        <p class="aviso-acidez" id="acidez-aviso" hidden>ACIDEZ ALTA — revisar esta leche</p>
         <div class="teclado" id="teclado-carga"></div>
         <div class="acciones-observacion">
           <button class="btn-obs" id="btn-obs-carga">Agregar una observación</button>

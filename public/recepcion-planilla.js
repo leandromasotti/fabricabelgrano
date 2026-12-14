@@ -37,6 +37,7 @@ const est = {
   campo: 'litros',
   litrosStr: '',
   tempStr: '',
+  acidezStr: '',
   motivo: null,
   nota: '',
 }
@@ -56,6 +57,9 @@ const mostrar = hacerPasos(PASOS, ['carga', 'fecha', 'ocasional', 'observacion',
 const pasoActual = () => PASOS.find((p) => !$(`paso-${p}`).hidden)
 
 const num = (n) => Number(n ?? 0).toLocaleString('es-AR')
+// Mismo umbral que /recepcion.html y que el reporte: lo que pasa de 18 °D se mira.
+const ACIDEZ_ALTA = 18
+
 const gradosDe = (str) => (Number(str || '0') / 10).toFixed(1).replace('.', ',')
 
 function irA(paso) {
@@ -202,6 +206,7 @@ function abrirCelda(tambo, entrega) {
   est.campo = 'litros'
   est.litrosStr = entrega ? String(entrega.litros) : ''
   est.tempStr = entrega?.temperatura != null ? String(Math.round(entrega.temperatura * 10)) : ''
+  est.acidezStr = entrega?.acidez != null ? String(Math.round(entrega.acidez * 10)) : ''
   est.motivo = entrega?.motivo_id ? { id: entrega.motivo_id, nombre: entrega.motivo } : null
   est.nota = entrega?.observacion ?? ''
 
@@ -221,44 +226,75 @@ function pintarCampos() {
   const t = $('temp-valor')
   t.textContent = gradosDe(est.tempStr)
   t.classList.toggle('vacio', !est.tempStr)
+  const a = $('acidez-valor')
+  a.textContent = gradosDe(est.acidezStr)
+  a.classList.toggle('vacio', !est.acidezStr)
 
   $('campo-litros').classList.toggle('activo', est.campo === 'litros')
   $('campo-temp').classList.toggle('activo', est.campo === 'temp')
+  $('campo-acidez').classList.toggle('activo', est.campo === 'acidez')
+
+  // El aviso sale en la celda que se está cargando y no al guardar: ahí todavía se
+  // puede mirar el ticket y corregir, que es para lo que sirve.
+  $('acidez-aviso').hidden = !est.acidezStr || Number(est.acidezStr) / 10 <= ACIDEZ_ALTA
 
   // La tecla OK cambia según dónde estás, y con eso el Enter del numpad hace lo
-  // natural: primero pasa a la temperatura, y recién después guarda. Si siempre dijera
-  // GUARDAR, tipear 4200 y Enter grabaría la entrega sin temperatura, que es el dato
-  // que está cargado en el 100% de las que hay.
+  // natural: recorre las tres casillas en orden y recién al final guarda. Si siempre
+  // dijera GUARDAR, tipear 4200 y Enter grabaría la entrega sin temperatura, que es el
+  // dato que está cargado en el 100% de las que hay.
+  //
+  // Pasa por la acidez aunque sea opcional, igual que /recepcion.html, que tiene un
+  // paso entero para ella: el mismo laboratorio usa las dos pantallas y la secuencia
+  // de teclas tiene que ser la misma en las dos. Pasar de largo cuesta un Enter.
+  //
+  // Sólo salta la casilla que YA tiene valor, así que corregir los litros de una
+  // entrega completa sigue siendo tipear y Enter.
   const ok = $('tecla-guardar')
-  const faltaTemp = est.campo === 'litros' && !est.tempStr
-  ok.textContent = faltaTemp ? 'SIGUE' : 'GUARDAR'
-  ok.classList.toggle('agregar', faltaTemp)
+  const falta = siguienteCampo()
+  ok.textContent = falta ? 'SIGUE' : 'GUARDAR'
+  ok.classList.toggle('agregar', Boolean(falta))
   // Guardar recién cuando los litros son plausibles. La temperatura queda opcional
   // aunque en la práctica siempre se cargue: trabar la planilla por un dato que falta
   // sería peor que guardarla sin él y completarla después.
   ok.disabled = Number(est.litrosStr || 0) < 50
 }
 
-// Lo que hace la tecla OK: depende de si todavía falta la temperatura.
+// La próxima casilla vacía, hacia adelante. null = no queda ninguna y la tecla guarda.
+const ORDEN_CAMPOS = ['litros', 'temp', 'acidez']
+const VACIO = { litros: () => !est.litrosStr, temp: () => !est.tempStr, acidez: () => !est.acidezStr }
+
+function siguienteCampo() {
+  const desde = ORDEN_CAMPOS.indexOf(est.campo)
+  return ORDEN_CAMPOS.slice(desde + 1).find((c) => VACIO[c]()) ?? null
+}
+
+// Lo que hace la tecla OK: avanzar a la casilla que falta, o guardar si no falta ninguna.
 function confirmar() {
-  if (est.campo === 'litros' && !est.tempStr) {
-    est.campo = 'temp'
+  const falta = siguienteCampo()
+  if (falta) {
+    est.campo = falta
     pintarCampos()
     return
   }
   guardar()
 }
 
+// Los dígitos entran desde la derecha en las dos casillas de grados, como en la
+// pantalla original: 1-2-3 da 12,3 °C y 1-6-5 da 16,5 °D. Los litros son enteros.
+const CUANTOS_DIGITOS = { litros: 5, temp: 3, acidez: 3 }
+const LEER = { litros: () => est.litrosStr, temp: () => est.tempStr, acidez: () => est.acidezStr }
+const ESCRIBIR = {
+  litros: (v) => { est.litrosStr = v },
+  temp: (v) => { est.tempStr = v },
+  acidez: (v) => { est.acidezStr = v },
+}
+
 function tecla(valor) {
   const campo = est.campo
-  if (valor === 'borrar') {
-    if (campo === 'litros') est.litrosStr = est.litrosStr.slice(0, -1)
-    else est.tempStr = est.tempStr.slice(0, -1)
-  } else if (campo === 'litros') {
-    if (est.litrosStr.length < 5) est.litrosStr = (est.litrosStr + valor).replace(/^0+/, '')
-  } else if (est.tempStr.length < 3) {
-    // Los digitos entran desde la derecha, como en la pantalla original: 1-2-3 da 12,3.
-    est.tempStr = (est.tempStr + valor).replace(/^0+/, '')
+  const actual = LEER[campo]()
+  if (valor === 'borrar') ESCRIBIR[campo](actual.slice(0, -1))
+  else if (actual.length < CUANTOS_DIGITOS[campo]) {
+    ESCRIBIR[campo]((actual + valor).replace(/^0+/, ''))
   }
   pintarCampos()
 }
@@ -267,6 +303,7 @@ async function guardar() {
   const litros = Number(est.litrosStr)
   if (litros < 50) return
   const temperatura = est.tempStr ? Number(est.tempStr) / 10 : null
+  const acidez = est.acidezStr ? Number(est.acidezStr) / 10 : null
   const { tambo, entrega } = est.edicion
 
   // Corregir = anular y volver a cargar. No se edita la fila: un registro de produccion
@@ -282,13 +319,11 @@ async function guardar() {
     tambo_id: tambo.id,
     litros,
     temperatura,
-    // SE ARRASTRA LA ACIDEZ DE LA ENTREGA QUE SE ESTÁ CORRIGIENDO.
-    //
     // Acá corregir es anular y volver a cargar, así que todo lo que no se mande se
-    // pierde. Esta pantalla todavía no tiene dónde teclear la acidez —se carga en la
-    // tablet de recepción—, y sin esta línea corregir los litros de una entrega le
-    // borraría el ensayo de laboratorio sin que nadie se entere.
-    acidez: entrega?.acidez ?? null,
+    // pierde. `acidez` sale de la casilla, que abrirCelda() ya dejó cargada con lo que
+    // tenía la entrega: corregir los litros no le borra el ensayo de laboratorio, y
+    // borrar la casilla a propósito sí lo saca, que es lo que uno esperaría.
+    acidez,
     motivo_id: est.motivo?.id ?? null,
     observacion: est.nota || null,
     ...(est.dia ? { fecha_entrega: new Date(`${est.dia}T12:00:00`).toISOString() } : {}),
@@ -502,8 +537,11 @@ pintarFechas()
 pintarFecha()
 configurarFechaLibre()
 
-$('campo-litros').addEventListener('click', () => { est.campo = 'litros'; pintarCampos() })
-$('campo-temp').addEventListener('click', () => { est.campo = 'temp'; pintarCampos() })
+// Tocar una casilla la elige. Es el atajo del que ya cargó todo y quiere corregir
+// una sola cosa, sin pasar por las otras dos.
+for (const c of ['litros', 'temp', 'acidez']) {
+  $(`campo-${c}`).addEventListener('click', () => { est.campo = c; pintarCampos() })
+}
 $('btn-fecha').addEventListener('click', () => {
   $('fecha-libre').value = est.dia ?? isoLocal(new Date())
   avisoLimite()
