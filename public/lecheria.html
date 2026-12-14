@@ -67,13 +67,16 @@
         <div class="titulo">PALLET REGISTRADO</div>
         <div class="hora" id="listo-hora"></div>
         <div class="detalle" id="listo-detalle"></div>
+        <!-- Pallet incompleto o con otra cantidad por cajon. Pasa pocas veces al dia,
+             asi que va DESPUES de registrar y no antes: el camino normal no paga nada.
+             Va DENTRO de la fila, a la misma altura que DESHACER y SEGUIR: debajo del
+             cartón quedaba fuera de la pantalla de la tablet y lo tapaba el panel de
+             totales, que se pinta después en el DOM y se comía el toque. -->
         <div class="acciones-confirmacion">
           <button class="btn-deshacer" id="btn-deshacer">DESHACER · <span id="deshacer-seg">60</span>s</button>
           <button class="btn-seguir" id="btn-seguir">SEGUIR</button>
+          <button class="btn-ajustar" id="btn-ajustar" hidden>No fue un pallet completo</button>
         </div>
-        <!-- Pallet incompleto o con otra cantidad por cajon. Pasa pocas veces al dia,
-             asi que va DESPUES de registrar y no antes: el camino normal no paga nada. -->
-        <button class="btn-ajustar" id="btn-ajustar" hidden>No fue un pallet completo</button>
       </div>
     </section>
 

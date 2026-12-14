@@ -218,9 +218,15 @@ export function configurarTablet(catalogo) {
 }
 
 // Algunos pasos necesitan toda la pantalla (la grilla de 17 quesos, el teclado
-// numerico). En esos, el historial se oculta: en una tablet amurada y con guantes
-// nadie descubre que hay que scrollear adentro de un panel, asi que lo que no entra
-// directamente no existe.
+// numerico, el carton de confirmacion). En esos, el historial se oculta: en una tablet
+// amurada y con guantes nadie descubre que hay que scrollear adentro de un panel, asi
+// que lo que no entra directamente no existe.
+//
+// La confirmacion entro a esta lista por un problema real de planta (14/12): el carton
+// no entraba en el alto util de la tablet, y los paneles de abajo —que se pintan
+// despues en el DOM— quedaban ENCIMA de los botones. Se veian, pero el toque se lo
+// comia el panel. Durante ese medio minuto no se pierde nada: el detalle de la ultima
+// carga ya esta impreso en el carton verde, y los paneles vuelven con SEGUIR.
 export function hacerPasos(nombres, pantallaCompleta = []) {
   return (cual) => {
     for (const n of nombres) $(`paso-${n}`).hidden = n !== cual

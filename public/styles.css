@@ -933,7 +933,16 @@ h1 {
 /* Un operario no puede quedar 60 segundos mirando una pantalla antes de registrar
    lo siguiente. El DESHACER sigue disponible ese minuto, pero SEGUIR corta la espera. */
 
-.acciones-confirmacion { display: flex; gap: 14px; align-items: center; margin-top: 16px; }
+/* flex-wrap: en una tablet de 960px los tres botones suman ~730px y entran en una
+   fila; si alguna vez no entran, bajan prolijos en vez de desbordar. */
+.acciones-confirmacion {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 14px;
+  align-items: center;
+  margin-top: 16px;
+}
 
 .btn-seguir {
   min-height: 88px; padding: 0 44px;
@@ -976,6 +985,16 @@ h1 {
 }
 .btn-ajustar:active { background: rgba(0, 0, 0, 0.3); }
 
+/* Dentro de la fila deja de ser una franja de ancho completo debajo del carton —que es
+   justo lo que se iba de pantalla— y pasa a ser el tercer boton, a la misma altura que
+   DESHACER y SEGUIR. Sigue siendo el discreto: letra chica y menos ancho. */
+.acciones-confirmacion .btn-ajustar {
+  width: auto;
+  margin-top: 0;
+  min-height: 88px;
+  padding: 0 24px;
+}
+
 /* En el paso del teclado el fondo SÍ es el oscuro de siempre, así que ahí el mismo
    botón necesita el tratamiento contrario. */
 .acciones-ajuste .btn-ajustar {
@@ -992,3 +1011,19 @@ h1 {
   max-width: 420px;
 }
 .acciones-ajuste .btn-ajustar { margin-top: 0; }
+
+/* --------------------------------------------- confirmacion en pantalla baja */
+/* La tablet de planta no corre como app instalada: es una pestana de Chrome con barra
+   de direcciones y barra de navegacion de Android, asi que del alto util quedan ~430px.
+   Con el carton a tamano completo los botones se salian de la pantalla y los tapaban
+   los paneles de abajo, que se pintan despues en el DOM y se comian el toque.
+   Aca se achica SOLO lo decorativo —el tilde, los cuerpos de letra—: el numero de
+   botones, su alto de 88px y el area de toque no se tocan. */
+@media (max-height: 560px) {
+  .confirmacion { padding: 12px 20px; gap: 2px; }
+  .confirmacion .tilde { font-size: 30px; }
+  .confirmacion .titulo { font-size: 22px; }
+  .confirmacion .hora { font-size: 26px; }
+  .confirmacion .detalle { font-size: 16px; }
+  .acciones-confirmacion { margin-top: 10px; }
+}

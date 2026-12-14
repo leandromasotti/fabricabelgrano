@@ -59,7 +59,7 @@ const est = {
 // entra junto con el historial, y ademas es un momento de foco.
 const mostrar = hacerPasos(
   ['operario', 'marca', 'producto', 'envase', 'cajas', 'ajustar', 'llenado', 'motivo', 'listo', 'fecha'],
-  ['cajas', 'ajustar', 'fecha'],
+  ['cajas', 'ajustar', 'listo', 'fecha'],
 )
 
 // El dia que se esta cargando. Casi siempre hoy; a veces lo que se olvidaron de anotar

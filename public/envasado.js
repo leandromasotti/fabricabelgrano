@@ -22,7 +22,7 @@ const MINUTOS_DEMORA = 48 * 60
 const est = { operario: null, tina: null, cantidad: '', ultimo: null, timer: null }
 const mostrar = hacerPasos(
   ['operario', 'tina', 'cantidad', 'listo', 'fecha'],
-  ['tina', 'cantidad', 'fecha']
+  ['tina', 'cantidad', 'listo', 'fecha']
 )
 
 // El dia que se esta cargando. Casi siempre hoy; a veces lo que se olvidaron de anotar

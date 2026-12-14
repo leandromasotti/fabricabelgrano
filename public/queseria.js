@@ -21,7 +21,7 @@ const FAMILIAS = [
 const est = { operario: null, queso: null, cantidad: '', ultimo: null, timer: null }
 const mostrar = hacerPasos(
   ['operario', 'queso', 'cantidad', 'listo', 'fecha'],
-  ['queso', 'cantidad', 'fecha']
+  ['queso', 'cantidad', 'listo', 'fecha']
 )
 
 // El dia que se esta cargando. Casi siempre hoy; a veces la tina que se olvidaron de

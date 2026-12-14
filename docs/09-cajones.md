@@ -78,8 +78,8 @@ operario → marca → producto → cajón          ← 4 toques, idénticos a a
                                 ↓
                         PALLET REGISTRADO
                         40 × 18 · 720 L
-                   [DESHACER]  [SEGUIR]
-                   [ No fue un pallet completo ]   ← sólo lo toca quien lo necesita
+       [DESHACER]  [SEGUIR]  [No fue un pallet completo]
+                                 ↑ sólo lo toca quien lo necesita
 ```
 
 Al tocarlo se abre el teclado numérico que las tablets ya usan en quesería, con un
@@ -90,6 +90,41 @@ cuando todavía se puede arreglar.
 Cae dentro de la ventana de 60 segundos que ya existía, y la cuenta regresiva se congela
 mientras el teclado está abierto: si venciera por debajo, la corrección quedaría a medias
 sin forma de completarla.
+
+### El botón va en la misma fila, y la confirmación ocupa la pantalla entera
+
+Durante tres días en planta el botón estuvo ahí y **no se podía tocar**. Alexis lo contó
+el 14/12: *"la opción de no fue pallet completo me la tapa, con la parte que dice 4
+pallets, tantos litros"*.
+
+El cartón verde de confirmación no entraba en el alto útil de la tablet —que no corre
+como app instalada sino como pestaña de Chrome, con barra de direcciones arriba y barra
+de Android abajo: quedan unos 430 px de 600—. Al no entrar, se desbordaba, y los paneles
+de totales y de cargas anteriores, que vienen **después en el DOM**, se pintaban encima.
+El botón se veía perfecto y el toque se lo comía el panel. Lo mismo pasaba en yogures,
+pero al revés: ahí el tapado era DESHACER y SEGUIR.
+
+Tres cambios, ninguno quita nada:
+
+1. **El botón pasa a la fila de DESHACER y SEGUIR.** Debajo del cartón era una franja de
+   ancho completo que siempre quedaba la última; en la fila los tres suman ~730 px de los
+   960 de la tablet y entran holgados. Sigue siendo el discreto —letra chica, menos
+   ancho— porque lo usa una minoría de los pallets.
+2. **La confirmación es un paso a pantalla completa**, como ya lo eran la grilla de quesos
+   y el teclado. Mientras está el cartón no se ven los totales ni las cargas anteriores.
+   No se pierde nada: el detalle de lo que se acaba de cargar ya está impreso en el
+   cartón, y los dos paneles vuelven apenas se toca SEGUIR, medio minuto después.
+3. **Con pantalla baja se achica sólo lo decorativo** —el tilde, los cuerpos de letra—.
+   La cantidad de botones, su alto de 88 px y el área de toque no se tocan nunca.
+
+Vale para los seis sectores, no sólo para lechería: a 430 px el cartón tapaba el encabezado
+en todos, y en yogures tapaba además los dos botones principales.
+
+> ⚠️ **Por qué no lo agarró la revisión automática.** `herramientas/revisar-pantallas.mjs`
+> mide una sola vez, a 1280×800 y sólo en el primer paso de cada pantalla: todo lo que
+> está dentro de un `[hidden]` se saltea. Un botón tapado recién en el quinto paso y a 430
+> px de alto le pasa por debajo entero. Queda pendiente que recorra los pasos y mida al
+> alto real de la tablet.
 
 **Sin red funciona igual.** Si el pallet todavía está en la cola, la corrección se aplica
 **sobre el item encolado** en vez de mandarse aparte: viaja una sola vez y ya correcta.

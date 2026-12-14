@@ -19,7 +19,7 @@ const est = { operario: null, marca: null, producto: null, envase: null, ultimo:
 // historial, y ademas es un momento de foco — se esta corrigiendo un numero.
 const mostrar = hacerPasos(
   ['operario', 'marca', 'producto', 'envase', 'listo', 'ajustar', 'fecha'],
-  ['ajustar', 'fecha']
+  ['listo', 'ajustar', 'fecha']
 )
 
 // El dia que se esta cargando. Casi siempre hoy; a veces el pallet que se olvidaron de
