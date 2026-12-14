@@ -13,11 +13,12 @@
 // salida se registra cuando él lo decide — y el sistema aprende de eso.
 
 import {
-  $, hhmm, cola, red, horaServidor, pintarEstado, postear, sincronizar,
+  $, hhmm, cola, red, pintarEstado, postear, sincronizar,
   cargarCatalogo, configurarTablet, botones, hacerPasos, pintarMigas, cuentaRegresiva, registrarSW,
   configurarVuelta,
   nuevoId,
 } from '/comun.js'
+import { montarDia } from '/dia.js'
 
 const VENTANA_DESHACER = 60
 
@@ -30,7 +31,14 @@ const ESTADOS = {
 }
 
 const est = { operario: null, tipo: null, tina: null, cantidad: '', recienCargado: false, ultimo: null, timer: null }
-const mostrar = hacerPasos(['operario', 'tipo', 'tina', 'cantidad', 'listo'], ['tina', 'cantidad'])
+const mostrar = hacerPasos(
+  ['operario', 'tipo', 'tina', 'cantidad', 'listo', 'fecha'],
+  ['tina', 'cantidad', 'fecha']
+)
+
+// El dia que se esta cargando. Casi siempre hoy; a veces el movimiento que se olvidaron
+// de anotar ayer. Ver /dia.js.
+const dia = montarDia({ irA, alCambiar: refrescarHoy })
 
 const etiquetaTipo = (t) => (t === 'entrada' ? 'Entra a cámara' : 'Sale de cámara')
 
@@ -38,7 +46,11 @@ function irA(paso) {
   mostrar(paso)
   $('btn-reiniciar').hidden = paso !== 'tipo'
   $('btn-volver').hidden = !['tina', 'cantidad'].includes(paso)
-  pintarMigas([est.operario?.nombre, est.tipo && etiquetaTipo(est.tipo), est.tina?.queso])
+  dia.pintar(paso)
+  pintarMigas([
+    dia.etiqueta(),
+    est.operario?.nombre, est.tipo && etiquetaTipo(est.tipo), est.tina?.queso,
+  ])
 }
 
 // Vuelve a pedir el operario POR DEFECTO.
@@ -57,7 +69,11 @@ function reiniciar(conservarOperario = false) {
   est.tina = null
   est.cantidad = ''
   est.recienCargado = false
-  if (!conservarOperario) est.operario = null
+  // El dia vuelve a hoy junto con el nombre, y por la misma razon.
+  if (!conservarOperario) {
+    est.operario = null
+    dia.volverAHoy()
+  }
   irA(est.operario ? 'tipo' : 'operario')
 }
 
@@ -244,18 +260,19 @@ async function registrar() {
   const cantidad = Number(est.cantidad)
   if (!cantidad || cantidad > est.tina.disponible) return
 
-  const fecha = horaServidor()
+  const fecha = dia.momento()
   const cuerpo = {
     client_id: nuevoId(),
     operario_id: est.operario.id,
     tina_id: est.tina.id,
     tipo: est.tipo,
     cantidad,
+    ...dia.campos(),
   }
 
   est.ultimo = { ...cuerpo, queso: est.tina.queso }
   $('listo-titulo').textContent = est.tipo === 'entrada' ? 'ENTRÓ A CÁMARA' : 'SALIÓ DE CÁMARA'
-  $('listo-hora').textContent = hhmm(fecha)
+  $('listo-hora').textContent = dia.sello(fecha)
   $('listo-detalle').textContent =
     est.tipo === 'salida' && est.tina.dias_adentro != null
       ? `${est.tina.queso} · ${cantidad} piezas · maduró ${est.tina.dias_adentro} días`
@@ -304,7 +321,8 @@ async function deshacer() {
 async function refrescarHoy() {
   if (!red.hay) return
   try {
-    const { movimientos, entradas, salidas } = await (await fetch('/api/maduracion')).json()
+    const { movimientos, entradas, salidas } =
+      await (await fetch(`/api/maduracion${dia.consulta()}`)).json()
     $('entradas-hoy').textContent = entradas
     $('salidas-hoy').textContent = salidas
 

@@ -247,10 +247,15 @@ h1 {
   white-space: nowrap;
 }
 
+/* El mismo botón en los seis sectores, donde vive en el encabezado y no en una franja
+   propia: va con la pinta de "Cambiar" para que el encabezado no crezca de alto. */
+.btn-txt.btn-dia { color: var(--texto); }
+
 /* Cargando para OTRO día, el botón grita. Una tablet que quedó con la fecha del sábado
    y nadie lo nota mete toda la semana en el día equivocado: es el error caro de esta
    pantalla, y tiene que ser imposible no verlo. */
-.btn-fecha.otro-dia {
+.btn-fecha.otro-dia,
+.btn-txt.otro-dia {
   background: var(--aviso-fondo);
   border-color: var(--aviso);
   color: var(--aviso-texto);

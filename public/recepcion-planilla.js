@@ -23,8 +23,10 @@ import {
   nuevoId,
 } from '/comun.js'
 
-const TOPE_DIAS_ATRAS = 30
-const DIAS = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado']
+// El limite y el formato de la fecha salen del modulo que usan los seis sectores. Esta
+// pantalla los tuvo primero —la leche del fin de semana, 1/10— y despues hizo falta lo
+// mismo en el resto; con dos copias, "ayer" terminaba escrito distinto en cada lado.
+import { TOPE_DIAS_ATRAS, isoLocal, diaCorto } from '/dia.js'
 
 const est = {
   operario: null,
@@ -55,13 +57,6 @@ const pasoActual = () => PASOS.find((p) => !$(`paso-${p}`).hidden)
 
 const num = (n) => Number(n ?? 0).toLocaleString('es-AR')
 const gradosDe = (str) => (Number(str || '0') / 10).toFixed(1).replace('.', ',')
-
-const isoLocal = (d) =>
-  `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
-const diaCorto = (iso) => {
-  const d = new Date(`${iso}T12:00:00`)
-  return `${DIAS[d.getDay()]} ${d.getDate()}/${d.getMonth() + 1}`
-}
 
 function irA(paso) {
   mostrar(paso)

@@ -4,11 +4,12 @@
 // justo el dato que se quiere medir.
 
 import {
-  $, hhmm, cola, red, horaServidor, pintarEstado, postear, sincronizar,
+  $, hhmm, cola, red, pintarEstado, postear, sincronizar,
   cargarCatalogo, configurarTablet, botones, hacerPasos, pintarMigas, cuentaRegresiva, registrarSW,
   configurarVuelta,
   nuevoId,
 } from '/comun.js'
+import { montarDia } from '/dia.js'
 
 const VENTANA_DESHACER = 60
 const FAMILIAS = [
@@ -18,12 +19,20 @@ const FAMILIAS = [
 ]
 
 const est = { operario: null, queso: null, cantidad: '', ultimo: null, timer: null }
-const mostrar = hacerPasos(['operario', 'queso', 'cantidad', 'listo'], ['queso', 'cantidad'])
+const mostrar = hacerPasos(
+  ['operario', 'queso', 'cantidad', 'listo', 'fecha'],
+  ['queso', 'cantidad', 'fecha']
+)
+
+// El dia que se esta cargando. Casi siempre hoy; a veces la tina que se olvidaron de
+// anotar ayer. Ver /dia.js.
+const dia = montarDia({ irA, alCambiar: refrescarHoy })
 
 function irA(paso) {
   mostrar(paso)
   $('btn-reiniciar').hidden = paso === 'operario'
-  pintarMigas([est.operario?.nombre, est.queso?.nombre])
+  dia.pintar(paso)
+  pintarMigas([dia.etiqueta(), est.operario?.nombre, est.queso?.nombre])
 }
 
 // Vuelve a pedir el operario POR DEFECTO.
@@ -40,7 +49,13 @@ function reiniciar(conservarOperario = false) {
   clearInterval(est.timer)
   est.queso = null
   est.cantidad = ''
-  if (!conservarOperario) est.operario = null
+  // El dia vuelve a hoy junto con el nombre, y por la misma razon: la tablet es un
+  // puesto compartido. El DESHACER conserva los dos, porque ahi es la misma persona
+  // corrigiendo lo que acaba de cargar.
+  if (!conservarOperario) {
+    est.operario = null
+    dia.volverAHoy()
+  }
   irA(est.operario ? 'queso' : 'operario')
 }
 
@@ -126,12 +141,13 @@ async function registrar() {
   const cantidad = Number(est.cantidad)
   if (!cantidad) return
 
-  const fecha = horaServidor()
+  const fecha = dia.momento()
   const cuerpo = {
     client_id: nuevoId(),
     operario_id: est.operario.id,
     tipo_queso_id: est.queso.id,
     cantidad,
+    ...dia.campos(),
   }
 
   const local = {
@@ -144,7 +160,7 @@ async function registrar() {
 
   // Optimista: el quesero ya cerro la tina y sigue trabajando.
   est.ultimo = local
-  $('listo-hora').textContent = hhmm(fecha)
+  $('listo-hora').textContent = dia.sello(fecha)
   $('listo-detalle').textContent = `${local.queso} · ${cantidad} piezas · ${local.operario}`
   irA('listo')
   clearInterval(est.timer)
@@ -199,7 +215,7 @@ function agregarFila(t, pendiente) {
 async function refrescarHoy() {
   if (!red.hay) return
   try {
-    const { tinas, total, piezas } = await (await fetch('/api/tinas')).json()
+    const { tinas, total, piezas } = await (await fetch(`/api/tinas${dia.consulta()}`)).json()
     $('total-hoy').textContent = total
     $('piezas-hoy').textContent = piezas
     $('lista-hoy').replaceChildren(...tinas.slice(0, 20).map((t) => fila(t)))

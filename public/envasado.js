@@ -7,11 +7,12 @@
 // en camara es justamente lo que no conviene que se acumule.
 
 import {
-  $, hhmm, transcurrido, cola, red, horaServidor, pintarEstado, postear, sincronizar,
+  $, hhmm, transcurrido, cola, red, pintarEstado, postear, sincronizar,
   cargarCatalogo, configurarTablet, botones, hacerPasos, pintarMigas, cuentaRegresiva, registrarSW,
   configurarVuelta,
   nuevoId,
 } from '/comun.js'
+import { montarDia } from '/dia.js'
 
 const VENTANA_DESHACER = 60
 // Umbral provisorio para resaltar queso desnudo que lleva mucho en camara. Falta el
@@ -19,13 +20,21 @@ const VENTANA_DESHACER = 60
 const MINUTOS_DEMORA = 48 * 60
 
 const est = { operario: null, tina: null, cantidad: '', ultimo: null, timer: null }
-const mostrar = hacerPasos(['operario', 'tina', 'cantidad', 'listo'], ['tina', 'cantidad'])
+const mostrar = hacerPasos(
+  ['operario', 'tina', 'cantidad', 'listo', 'fecha'],
+  ['tina', 'cantidad', 'fecha']
+)
+
+// El dia que se esta cargando. Casi siempre hoy; a veces lo que se olvidaron de anotar
+// ayer. Ver /dia.js.
+const dia = montarDia({ irA, alCambiar: refrescarHoy })
 
 function irA(paso) {
   mostrar(paso)
   $('btn-reiniciar').hidden = paso !== 'tina'
   $('btn-volver').hidden = paso !== 'cantidad'
-  pintarMigas([est.operario?.nombre, est.tina?.queso])
+  dia.pintar(paso)
+  pintarMigas([dia.etiqueta(), est.operario?.nombre, est.tina?.queso])
 }
 
 // Vuelve a pedir el operario POR DEFECTO.
@@ -43,7 +52,11 @@ function reiniciar(conservarOperario = false) {
   est.tina = null
   est.cantidad = ''
   est.recienCargado = false
-  if (!conservarOperario) est.operario = null
+  // El dia vuelve a hoy junto con el nombre, y por la misma razon.
+  if (!conservarOperario) {
+    est.operario = null
+    dia.volverAHoy()
+  }
   if (est.operario) return abrirLista()
   irA('operario')
 }
@@ -186,17 +199,18 @@ async function registrar() {
   const cantidad = Number(est.cantidad)
   if (!cantidad || cantidad > est.tina.disponible) return
 
-  const fecha = horaServidor()
+  const fecha = dia.momento()
   const cuerpo = {
     client_id: nuevoId(),
     operario_id: est.operario.id,
     tina_id: est.tina.id,
     cantidad,
+    ...dia.campos(),
   }
 
   est.ultimo = { ...cuerpo, queso: est.tina.queso, operario: est.operario.nombre }
   $('listo-titulo').textContent = 'ENVASADO'
-  $('listo-hora').textContent = hhmm(fecha)
+  $('listo-hora').textContent = dia.sello(fecha)
   $('listo-detalle').textContent =
     `${est.tina.queso} · ${cantidad} piezas · listo para vender`
   irA('listo')
@@ -245,7 +259,8 @@ async function deshacer() {
 async function refrescarHoy() {
   if (!red.hay) return
   try {
-    const { movimientos, envasado } = await (await fetch('/api/envasado')).json()
+    const { movimientos, envasado } =
+      await (await fetch(`/api/envasado${dia.consulta()}`)).json()
     $('envasado-hoy').textContent = envasado
     $('lista-hoy').replaceChildren(...movimientos.slice(0, 20).map((m) => {
       const el = document.createElement('div')

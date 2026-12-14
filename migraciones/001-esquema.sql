@@ -254,6 +254,10 @@ CREATE TABLE registros_pallet (
   id           INTEGER GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
   client_id    UUID        NOT NULL UNIQUE,
   fecha_hora   TIMESTAMPTZ NOT NULL,
+  -- Cuando se TECLEO el registro. NULL en todo lo anterior a 2026-12-13, cuando los
+  -- sectores empezaron a poder cargar algo de un dia anterior: desde entonces
+  -- `fecha_hora` puede ser de ayer y esta columna dice cuando se cargo de verdad.
+  registrado_en TIMESTAMPTZ,
   origen       origen_registro NOT NULL DEFAULT 'online',
   sincronizado TIMESTAMPTZ,
   operario_id  INTEGER     NOT NULL REFERENCES operarios(id),
@@ -285,6 +289,10 @@ CREATE TABLE registros_yogur (
   id           INTEGER GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
   client_id    UUID        NOT NULL UNIQUE,
   fecha_hora   TIMESTAMPTZ NOT NULL,
+  -- Cuando se TECLEO el registro. NULL en todo lo anterior a 2026-12-13, cuando los
+  -- sectores empezaron a poder cargar algo de un dia anterior: desde entonces
+  -- `fecha_hora` puede ser de ayer y esta columna dice cuando se cargo de verdad.
+  registrado_en TIMESTAMPTZ,
   origen       origen_registro NOT NULL DEFAULT 'online',
   sincronizado TIMESTAMPTZ,
   operario_id  INTEGER     NOT NULL REFERENCES operarios(id),
@@ -311,6 +319,10 @@ CREATE TABLE tinas (
   -- Fin de corte y prensado. Se usa para el control de pH, así que es un dato de
   -- proceso y no un metadato de auditoría.
   fecha_hora    TIMESTAMPTZ NOT NULL,
+  -- Cuando se TECLEO el registro. NULL en todo lo anterior a 2026-12-13, cuando los
+  -- sectores empezaron a poder cargar algo de un dia anterior: desde entonces
+  -- `fecha_hora` puede ser de ayer y esta columna dice cuando se cargo de verdad.
+  registrado_en TIMESTAMPTZ,
   origen        origen_registro NOT NULL DEFAULT 'online',
   sincronizado  TIMESTAMPTZ,
   operario_id   INTEGER     NOT NULL REFERENCES operarios(id),
@@ -337,6 +349,10 @@ CREATE TABLE movimientos_saladero (
   id           INTEGER GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
   client_id    UUID        NOT NULL UNIQUE,
   fecha_hora   TIMESTAMPTZ NOT NULL,
+  -- Cuando se TECLEO el registro. NULL en todo lo anterior a 2026-12-13, cuando los
+  -- sectores empezaron a poder cargar algo de un dia anterior: desde entonces
+  -- `fecha_hora` puede ser de ayer y esta columna dice cuando se cargo de verdad.
+  registrado_en TIMESTAMPTZ,
   origen       origen_registro NOT NULL DEFAULT 'online',
   sincronizado TIMESTAMPTZ,
   operario_id  INTEGER     NOT NULL REFERENCES operarios(id),
@@ -355,6 +371,10 @@ CREATE TABLE movimientos_maduracion (
   id           INTEGER GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
   client_id    UUID        NOT NULL UNIQUE,
   fecha_hora   TIMESTAMPTZ NOT NULL,
+  -- Cuando se TECLEO el registro. NULL en todo lo anterior a 2026-12-13, cuando los
+  -- sectores empezaron a poder cargar algo de un dia anterior: desde entonces
+  -- `fecha_hora` puede ser de ayer y esta columna dice cuando se cargo de verdad.
+  registrado_en TIMESTAMPTZ,
   origen       origen_registro NOT NULL DEFAULT 'online',
   sincronizado TIMESTAMPTZ,
   operario_id  INTEGER     NOT NULL REFERENCES operarios(id),
@@ -374,6 +394,10 @@ CREATE TABLE movimientos_envasado (
   id           INTEGER GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
   client_id    UUID        NOT NULL UNIQUE,
   fecha_hora   TIMESTAMPTZ NOT NULL,
+  -- Cuando se TECLEO el registro. NULL en todo lo anterior a 2026-12-13, cuando los
+  -- sectores empezaron a poder cargar algo de un dia anterior: desde entonces
+  -- `fecha_hora` puede ser de ayer y esta columna dice cuando se cargo de verdad.
+  registrado_en TIMESTAMPTZ,
   origen       origen_registro NOT NULL DEFAULT 'online',
   sincronizado TIMESTAMPTZ,
   operario_id  INTEGER     NOT NULL REFERENCES operarios(id),

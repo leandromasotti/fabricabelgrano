@@ -6,11 +6,12 @@
 // antiguedad convierte el registro en una herramienta de trabajo.
 
 import {
-  $, hhmm, transcurrido, cola, red, horaServidor, pintarEstado, postear, sincronizar,
+  $, hhmm, transcurrido, cola, red, pintarEstado, postear, sincronizar,
   cargarCatalogo, configurarTablet, botones, hacerPasos, pintarMigas, cuentaRegresiva, registrarSW,
   configurarVuelta,
   nuevoId,
 } from '/comun.js'
+import { montarDia } from '/dia.js'
 
 const VENTANA_DESHACER = 60
 // Umbral para resaltar una tina que lleva mucho esperando. Provisorio: falta saber
@@ -18,14 +19,25 @@ const VENTANA_DESHACER = 60
 const MINUTOS_DEMORA = 240
 
 const est = { operario: null, tipo: null, tina: null, cantidad: '', ultimo: null, timer: null }
-const mostrar = hacerPasos(['operario', 'tipo', 'tina', 'cantidad', 'listo'], ['tina', 'cantidad'])
+const mostrar = hacerPasos(
+  ['operario', 'tipo', 'tina', 'cantidad', 'listo', 'fecha'],
+  ['tina', 'cantidad', 'fecha']
+)
+
+// El dia que se esta cargando. Casi siempre hoy; a veces el movimiento que se olvidaron
+// de anotar ayer. Ver /dia.js.
+const dia = montarDia({ irA, alCambiar: refrescarHoy })
 
 const etiquetaTipo = (t) => (t === 'entrada' ? 'Entra a sal' : 'Sale de sal')
 
 function irA(paso) {
   mostrar(paso)
   $('btn-reiniciar').hidden = paso === 'operario'
-  pintarMigas([est.operario?.nombre, est.tipo && etiquetaTipo(est.tipo), est.tina?.queso])
+  dia.pintar(paso)
+  pintarMigas([
+    dia.etiqueta(),
+    est.operario?.nombre, est.tipo && etiquetaTipo(est.tipo), est.tina?.queso,
+  ])
 }
 
 // Vuelve a pedir el operario POR DEFECTO.
@@ -44,7 +56,11 @@ function reiniciar(conservarOperario = false) {
   est.tina = null
   est.cantidad = ''
   est.recienCargado = false
-  if (!conservarOperario) est.operario = null
+  // El dia vuelve a hoy junto con el nombre, y por la misma razon.
+  if (!conservarOperario) {
+    est.operario = null
+    dia.volverAHoy()
+  }
   irA(est.operario ? 'tipo' : 'operario')
 }
 
@@ -198,13 +214,14 @@ async function registrar() {
   const cantidad = Number(est.cantidad)
   if (!cantidad || cantidad > est.tina.disponible) return
 
-  const fecha = horaServidor()
+  const fecha = dia.momento()
   const cuerpo = {
     client_id: nuevoId(),
     operario_id: est.operario.id,
     tina_id: est.tina.id,
     tipo: est.tipo,
     cantidad,
+    ...dia.campos(),
   }
   const local = {
     ...cuerpo,
@@ -215,7 +232,7 @@ async function registrar() {
 
   est.ultimo = local
   $('listo-titulo').textContent = est.tipo === 'entrada' ? 'ENTRÓ A SAL' : 'SALIÓ DE SAL'
-  $('listo-hora').textContent = hhmm(fecha)
+  $('listo-hora').textContent = dia.sello(fecha)
   $('listo-detalle').textContent = `${local.queso} · ${cantidad} piezas · ${local.operario}`
   irA('listo')
   clearInterval(est.timer)
@@ -264,7 +281,8 @@ async function deshacer() {
 async function refrescarHoy() {
   if (!red.hay) return
   try {
-    const { movimientos, entradas, salidas } = await (await fetch('/api/saladero')).json()
+    const { movimientos, entradas, salidas } =
+      await (await fetch(`/api/saladero${dia.consulta()}`)).json()
     $('entradas-hoy').textContent = entradas
     $('salidas-hoy').textContent = salidas
 

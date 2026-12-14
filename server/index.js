@@ -75,6 +75,99 @@ const marcaDeTiempo = (fechaCliente) =>
     ? { fecha_hora: fechaCliente, origen: 'offline', sincronizado: ahora() }
     : { fecha_hora: ahora(), origen: 'online', sincronizado: null }
 
+// ------------------------------------------------- cargar algo de un dia anterior
+//
+//   "A los chicos les pasó que se olvidaron de anotar la última tina y me la anotaron
+//    hoy. La de ayer, y me la anotaron hoy. Tendrían que poder volver a marcar, por
+//    ejemplo, el día anterior y cargar una tina nueva o algo que se hayan olvidado
+//    cargar. Obviamente que se guarda la fecha de modificación, pero tendrían que poder
+//    hacerlo."   [Alexis, 2026-12-08]
+//
+// La alternativa que estaban usando era peor: cargar lo de ayer como si fuera de hoy.
+// Eso no "pierde" el dato, lo MUEVE — ayer queda corto y hoy largo, y los dos dias
+// quedan mal para siempre, sin que nada en la pantalla deje rastro de que paso.
+//
+// El limite de 30 dias no es tecnico. Esto es para el olvido de ayer o del fin de
+// semana; lo que este mas atras se corrige desde el escritorio, mirando el historial.
+const TOPE_DIAS_ATRAS = 30
+
+// Tolerancia por el reloj de la tablet, que no siempre esta en hora.
+const MARGEN_RELOJ = 6 * 60 * 60 * 1000
+
+// El dia de la fabrica al que pertenece un instante. Es el mismo criterio con el que la
+// base agrupa (`dia_local` en Postgres, `date(..., 'localtime')` en SQLite): comparar
+// instantes sueltos daria resultados distintos segun la hora del dia.
+const diaLocalDe = (momento) =>
+  new Date(momento).toLocaleDateString('sv-SE', { timeZone: ZONA_FABRICA })
+
+// Devuelve { iso } o { error }. `iso` null significa "no eligieron dia, es ahora".
+function diaElegido(valor, que = 'la fecha') {
+  if (valor === null || valor === undefined || valor === '') return { iso: null }
+
+  const elegida = new Date(valor)
+  if (Number.isNaN(elegida.getTime())) return { error: `${que} es inválida` }
+
+  // Hacia adelante no: algo que todavia no paso no se registra, y una fecha adelantada
+  // por error desaparece del reporte de hoy sin que nadie entienda por que.
+  if (elegida.getTime() > Date.now() + MARGEN_RELOJ) {
+    return { error: `${que} no puede ser futura` }
+  }
+  // Hacia atras el limite se mide en DIAS DE CALENDARIO, no en horas.
+  //
+  // Con instantes sueltos el borde se mueve solo: la tablet manda el mediodia del dia
+  // elegido, asi que el dia 30 entraba a las 9 de la manana y se rechazaba a las 3 de la
+  // tarde del mismo dia. El operario veia el dia ofrecido en el calendario y el servidor
+  // se lo rechazaba, sin que nada hubiera cambiado mas que la hora.
+  if (diaLocalDe(elegida) < diaLocalDe(Date.now() - TOPE_DIAS_ATRAS * 24 * 60 * 60 * 1000)) {
+    return { error: `${que} no puede ser de más de ${TOPE_DIAS_ATRAS} días atrás` }
+  }
+  return { iso: elegida.toISOString() }
+}
+
+// La marca de tiempo completa de un registro de sector, con las tres cosas que pueden
+// pasarle a la hora de un registro:
+//
+//   normal   -> la pone el servidor
+//   offline  -> la puso la tablet (`fecha_hora_cliente`), y el registro queda marcado
+//   de ayer  -> la eligio el operario (`fecha`), y manda sobre las otras dos
+//
+// `fecha` NO reusa `fecha_hora_cliente` aunque las dos muevan la misma columna, por lo
+// mismo que en recepcion: "offline" significa "esto se cargo sin red", y una tina de
+// ayer tipeada hoy con la tablet conectada no es offline. Decir que si seria mentir
+// sobre de donde salio el dato.
+//
+// `registrado_en` guarda cuando se tecleo DE VERDAD. Es lo que Alexis da por sentado
+// ("obviamente que se guarda la fecha de modificación"): asi quedan las dos cosas,
+// cuando paso y cuando se cargo, y una carga atrasada se puede ver como tal.
+function marcaDeSector(cuerpo) {
+  const { iso, error } = diaElegido(cuerpo?.fecha)
+  if (error) return { error }
+
+  const marca = { ...marcaDeTiempo(cuerpo?.fecha_hora_cliente), registrado_en: ahora() }
+  if (iso) marca.fecha_hora = iso
+  return { marca, dia: iso }
+}
+
+const comoSeLee = (diaIso) => `${diaIso.slice(8, 10)}/${diaIso.slice(5, 7)}`
+
+// Saladero, maduracion y envasado cuelgan de una tina: un movimiento no puede ser de
+// ANTES de que esa tina existiera.
+//
+// Solo se mira cuando eligieron el dia a mano. Sin eso la fecha la pone el servidor y no
+// hay forma de que quede antes; con esto si la hay, y los dias de camara saldrian
+// negativos.
+//
+// Se compara por DIA de fabrica y no por instante porque la hora de un registro
+// atrasado es inventada (mediodia): exigir que el movimiento sea posterior al minuto
+// exacto de la tina rechazaria una tina de las 14 con su entrada a la sal cargada para
+// ese mismo dia, que es correcta.
+function anteriorALaTina(dia, tina) {
+  if (!dia || !tina?.fecha_hora) return null
+  const elDeLaTina = diaLocalDe(tina.fecha_hora)
+  if (diaLocalDe(dia) >= elDeLaTina) return null
+  return `esa tina se produjo el ${comoSeLee(elDeLaTina)}: el movimiento no puede ser anterior`
+}
+
 // ABM de datos maestros. Vive en su propio módulo: son cuatro recursos con la misma
 // forma y meterlos acá sumaría 300 líneas repetidas a un archivo que ya tiene 2.200.
 montarMaestros(app, db)
@@ -412,25 +505,13 @@ app.post('/api/recepciones', async (req, res) => {
   //
   // `registrado_en` sigue guardando cuándo se tecleó de verdad, así que las dos cosas
   // quedan: cuándo pasó y cuándo se cargó.
-  if (fecha_entrega != null && fecha_entrega !== '') {
-    const elegida = new Date(fecha_entrega)
-    if (Number.isNaN(elegida.getTime())) {
-      return res.status(400).json({ error: 'fecha de entrega inválida' })
-    }
-    // Hacia adelante no: una entrega futura no existe, y una fecha adelantada por error
-    // desaparece del reporte de hoy sin que nadie entienda por qué.
-    const margen = 6 * 60 * 60 * 1000 // tolerancia por el reloj de la tablet
-    if (elegida.getTime() > Date.now() + margen) {
-      return res.status(400).json({ error: 'la fecha de entrega no puede ser futura' })
-    }
-    // Y hacia atrás, un límite: esto es para la leche del fin de semana, no para cargar
-    // un mes entero a mano. Lo que esté más atrás se corrige desde el escritorio.
-    const TOPE_DIAS = 30
-    if (elegida.getTime() < Date.now() - TOPE_DIAS * 24 * 60 * 60 * 1000) {
-      return res.status(400).json({ error: `la fecha no puede ser de más de ${TOPE_DIAS} días atrás` })
-    }
-    marca.fecha_hora = elegida.toISOString()
-  }
+  //
+  // La validación es la MISMA que la de los seis sectores (`diaElegido`): no futura, no
+  // más de 30 días atrás. Era de esta pantalla primero y se compartió cuando el resto
+  // tuvo que poder hacer lo mismo.
+  const { iso: entrega, error: errorFecha } = diaElegido(fecha_entrega, 'la fecha de entrega')
+  if (errorFecha) return res.status(400).json({ error: errorFecha })
+  if (entrega) marca.fecha_hora = entrega
 
   const info = await qRec.insertar.run({
     client_id,
@@ -617,10 +698,10 @@ const qPallet = {
   // vez de por 18). Las tres cifras se resuelven arriba, en JS, y entran congeladas.
   insertar: db.prepare(`
     INSERT INTO registros_pallet
-      (client_id, fecha_hora, origen, sincronizado, operario_id, marca_id, producto_id,
+      (client_id, fecha_hora, registrado_en, origen, sincronizado, operario_id, marca_id, producto_id,
        envase_id, bultos, unidades_por_bulto, litros)
     VALUES
-      (@client_id, @fecha_hora, @origen, @sincronizado, @operario_id, @marca_id, @producto_id,
+      (@client_id, @fecha_hora, @registrado_en, @origen, @sincronizado, @operario_id, @marca_id, @producto_id,
        @envase_id, @bultos, @unidades_por_bulto, @litros)
   `),
   // Correccion dentro de la ventana de la tablet. Va por client_id y no por id porque
@@ -728,8 +809,7 @@ function cantidadOpcional(v, max) {
 }
 
 app.post('/api/registros', async (req, res) => {
-  const { client_id, operario_id, marca_id, producto_id, envase_id, fecha_hora_cliente } =
-    req.body ?? {}
+  const { client_id, operario_id, marca_id, producto_id, envase_id } = req.body ?? {}
 
   if (!client_id || !operario_id || !marca_id || !producto_id || !envase_id) {
     return res.status(400).json({ error: 'faltan campos obligatorios' })
@@ -756,9 +836,12 @@ app.post('/api/registros', async (req, res) => {
   const b = bultos ?? formato.bultos_por_pallet
   const u = unidades ?? formato.unidades_por_bulto
 
+  const { marca, error } = marcaDeSector(req.body)
+  if (error) return res.status(400).json({ error })
+
   const info = await qPallet.insertar.run({
     client_id,
-    ...marcaDeTiempo(fecha_hora_cliente),
+    ...marca,
     operario_id,
     marca_id,
     producto_id,
@@ -896,10 +979,10 @@ const qYogur = {
   // Se resuelven arriba, en JS, y entran congelados — igual que los litros del pallet.
   insertar: db.prepare(`
     INSERT INTO registros_yogur
-      (client_id, fecha_hora, origen, sincronizado, operario_id, marca_id, producto_id,
+      (client_id, fecha_hora, registrado_en, origen, sincronizado, operario_id, marca_id, producto_id,
        unidades, llenado, cajas, motivo_id, kilos, envase_id, bultos, unidades_por_bulto)
     VALUES
-      (@client_id, @fecha_hora, @origen, @sincronizado, @operario_id, @marca_id, @producto_id,
+      (@client_id, @fecha_hora, @registrado_en, @origen, @sincronizado, @operario_id, @marca_id, @producto_id,
        @unidades, @llenado, @cajas, @motivo_id, @kilos, @envase_id, @bultos, @unidades_por_bulto)
   `),
   detalle: db.prepare(`
@@ -963,7 +1046,7 @@ const qYogur = {
 
 app.post('/api/yogur', async (req, res) => {
   const {
-    client_id, operario_id, marca_id, producto_id, unidades, fecha_hora_cliente,
+    client_id, operario_id, marca_id, producto_id, unidades,
     llenado, cajas, motivo_id, envase_id,
   } = req.body ?? {}
 
@@ -1072,9 +1155,12 @@ app.post('/api/yogur', async (req, res) => {
     return res.status(400).json({ error: 'motivo inexistente' })
   }
 
+  const { marca, error } = marcaDeSector(req.body)
+  if (error) return res.status(400).json({ error })
+
   const info = await qYogur.insertar.run({
     client_id,
-    ...marcaDeTiempo(fecha_hora_cliente),
+    ...marca,
     operario_id,
     marca_id,
     producto_id,
@@ -1535,9 +1621,9 @@ const qTina = {
   porClientId: db.prepare('SELECT id FROM tinas WHERE client_id = ?'),
   insertar: db.prepare(`
     INSERT INTO tinas
-      (client_id, fecha_hora, origen, sincronizado, operario_id, tipo_queso_id, cantidad)
+      (client_id, fecha_hora, registrado_en, origen, sincronizado, operario_id, tipo_queso_id, cantidad)
     VALUES
-      (@client_id, @fecha_hora, @origen, @sincronizado, @operario_id, @tipo_queso_id, @cantidad)
+      (@client_id, @fecha_hora, @registrado_en, @origen, @sincronizado, @operario_id, @tipo_queso_id, @cantidad)
   `),
   detalle: db.prepare(`
     SELECT t.id, t.client_id, t.fecha_hora, t.origen, t.cantidad, t.anulado,
@@ -1560,7 +1646,7 @@ const qTina = {
 }
 
 app.post('/api/tinas', async (req, res) => {
-  const { client_id, operario_id, tipo_queso_id, cantidad, fecha_hora_cliente } = req.body ?? {}
+  const { client_id, operario_id, tipo_queso_id, cantidad } = req.body ?? {}
 
   if (!client_id || !operario_id || !tipo_queso_id) {
     return res.status(400).json({ error: 'faltan campos obligatorios' })
@@ -1577,9 +1663,12 @@ app.post('/api/tinas', async (req, res) => {
   if (!(await existe('operarios', operario_id))) return res.status(400).json({ error: 'operario inexistente' })
   if (!(await existe('tipos_queso', tipo_queso_id))) return res.status(400).json({ error: 'queso inexistente' })
 
+  const { marca, error } = marcaDeSector(req.body)
+  if (error) return res.status(400).json({ error })
+
   const info = await qTina.insertar.run({
     client_id,
-    ...marcaDeTiempo(fecha_hora_cliente),
+    ...marca,
     operario_id,
     tipo_queso_id,
     cantidad,
@@ -1649,9 +1738,9 @@ const qSal = {
   porClientId: db.prepare('SELECT id FROM movimientos_saladero WHERE client_id = ?'),
   insertar: db.prepare(`
     INSERT INTO movimientos_saladero
-      (client_id, fecha_hora, origen, sincronizado, operario_id, tina_id, tipo, cantidad)
+      (client_id, fecha_hora, registrado_en, origen, sincronizado, operario_id, tina_id, tipo, cantidad)
     VALUES
-      (@client_id, @fecha_hora, @origen, @sincronizado, @operario_id, @tina_id, @tipo, @cantidad)
+      (@client_id, @fecha_hora, @registrado_en, @origen, @sincronizado, @operario_id, @tina_id, @tipo, @cantidad)
   `),
   detalle: db.prepare(`
     SELECT m.id, m.client_id, m.fecha_hora, m.origen, m.tipo, m.cantidad, m.anulado, m.tina_id,
@@ -1703,7 +1792,7 @@ app.get('/api/saladero/en-sal', async (_req, res) => {
 })
 
 app.post('/api/saladero', async (req, res) => {
-  const { client_id, operario_id, tina_id, tipo, cantidad, fecha_hora_cliente } = req.body ?? {}
+  const { client_id, operario_id, tina_id, tipo, cantidad } = req.body ?? {}
 
   if (!client_id || !operario_id || !tina_id || !tipo) {
     return res.status(400).json({ error: 'faltan campos obligatorios' })
@@ -1732,9 +1821,14 @@ app.post('/api/saladero', async (req, res) => {
     })
   }
 
+  const { marca, dia, error } = marcaDeSector(req.body)
+  if (error) return res.status(400).json({ error })
+  const antes = anteriorALaTina(dia, saldo)
+  if (antes) return res.status(409).json({ error: antes })
+
   const info = await qSal.insertar.run({
     client_id,
-    ...marcaDeTiempo(fecha_hora_cliente),
+    ...marca,
     operario_id,
     tina_id,
     tipo,
@@ -1813,9 +1907,9 @@ const qMad = {
   porClientId: db.prepare('SELECT id FROM movimientos_maduracion WHERE client_id = ?'),
   insertar: db.prepare(`
     INSERT INTO movimientos_maduracion
-      (client_id, fecha_hora, origen, sincronizado, operario_id, tina_id, tipo, cantidad, dias_reales)
+      (client_id, fecha_hora, registrado_en, origen, sincronizado, operario_id, tina_id, tipo, cantidad, dias_reales)
     VALUES
-      (@client_id, @fecha_hora, @origen, @sincronizado, @operario_id, @tina_id, @tipo, @cantidad, @dias_reales)
+      (@client_id, @fecha_hora, @registrado_en, @origen, @sincronizado, @operario_id, @tina_id, @tipo, @cantidad, @dias_reales)
   `),
   detalle: db.prepare(`
     SELECT x.id, x.client_id, x.fecha_hora, x.origen, x.tipo, x.cantidad, x.dias_reales,
@@ -1853,7 +1947,10 @@ const qMad = {
   `),
 }
 
-const dias = (desde) => Math.floor((Date.now() - Date.parse(desde)) / 864e5)
+// `hasta` existe para los registros cargados tarde: una salida de cámara del viernes
+// tecleada el lunes estuvo los días que estuvo, y contarla contra hoy le sumaría el fin
+// de semana que el queso pasó afuera. Por defecto es ahora, que es el caso normal.
+const dias = (desde, hasta = Date.now()) => Math.floor((hasta - Date.parse(desde)) / 864e5)
 
 // Cuatro estados, no dos. Un queso no pasa de "no apto" a "apto" un martes a las 8:
 // hay un mínimo antes del cual no se vende, un punto, y un momento en que se pasó.
@@ -1902,7 +1999,7 @@ app.get('/api/maduracion/camara', async (_req, res) => {
 })
 
 app.post('/api/maduracion', async (req, res) => {
-  const { client_id, operario_id, tina_id, tipo, cantidad, fecha_hora_cliente } = req.body ?? {}
+  const { client_id, operario_id, tina_id, tipo, cantidad } = req.body ?? {}
 
   if (!client_id || !operario_id || !tina_id || !tipo) {
     return res.status(400).json({ error: 'faltan campos obligatorios' })
@@ -1936,14 +2033,25 @@ app.post('/api/maduracion', async (req, res) => {
     })
   }
 
+  const { marca, dia, error } = marcaDeSector(req.body)
+  if (error) return res.status(400).json({ error })
+  const antes = anteriorALaTina(dia, saldo)
+  if (antes) return res.status(409).json({ error: antes })
+
   // Al salir se congela cuántos días estuvo. Guardarlo cerrado permite comparar
   // después lo REAL contra el número teórico, sin recalcular nada.
+  //
+  // Se cuenta hasta la fecha del MOVIMIENTO y no hasta ahora: una salida de cámara que
+  // se olvidaron de cargar el viernes y se carga el lunes duró lo que duró, no tres días
+  // más. Con la fecha de hoy, cargar tarde haría parecer que el queso maduró de más.
   const diasReales =
-    tipo === 'salida' && saldo.entrada_camara ? dias(saldo.entrada_camara) : null
+    tipo === 'salida' && saldo.entrada_camara
+      ? dias(saldo.entrada_camara, Date.parse(marca.fecha_hora))
+      : null
 
   const info = await qMad.insertar.run({
     client_id,
-    ...marcaDeTiempo(fecha_hora_cliente),
+    ...marca,
     operario_id,
     tina_id,
     tipo,
@@ -2090,9 +2198,9 @@ const qEnv = {
   porClientId: db.prepare('SELECT id FROM movimientos_envasado WHERE client_id = ?'),
   insertar: db.prepare(`
     INSERT INTO movimientos_envasado
-      (client_id, fecha_hora, origen, sincronizado, operario_id, tina_id, cantidad)
+      (client_id, fecha_hora, registrado_en, origen, sincronizado, operario_id, tina_id, cantidad)
     VALUES
-      (@client_id, @fecha_hora, @origen, @sincronizado, @operario_id, @tina_id, @cantidad)
+      (@client_id, @fecha_hora, @registrado_en, @origen, @sincronizado, @operario_id, @tina_id, @cantidad)
   `),
   detalle: db.prepare(`
     SELECT e.id, e.client_id, e.fecha_hora, e.origen, e.cantidad, e.anulado, e.tina_id,
@@ -2145,7 +2253,7 @@ app.get('/api/envasado/pendientes', async (_req, res) => {
 })
 
 app.post('/api/envasado', async (req, res) => {
-  const { client_id, operario_id, tina_id, cantidad, fecha_hora_cliente } = req.body ?? {}
+  const { client_id, operario_id, tina_id, cantidad } = req.body ?? {}
 
   if (!client_id || !operario_id || !tina_id) {
     return res.status(400).json({ error: 'faltan campos obligatorios' })
@@ -2175,9 +2283,14 @@ app.post('/api/envasado', async (req, res) => {
     return res.status(409).json({ error: `excede lo que ${de[viene_de]}`, disponible })
   }
 
+  const { marca, dia, error } = marcaDeSector(req.body)
+  if (error) return res.status(400).json({ error })
+  const antes = anteriorALaTina(dia, saldo)
+  if (antes) return res.status(409).json({ error: antes })
+
   const info = await qEnv.insertar.run({
     client_id,
-    ...marcaDeTiempo(fecha_hora_cliente),
+    ...marca,
     operario_id,
     tina_id,
     cantidad,

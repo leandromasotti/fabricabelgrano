@@ -579,6 +579,29 @@ sqlite.exec(`
   );
 `)
 
+// Cuando se TECLEO el registro, que no es lo mismo que cuando paso (2026-12-13).
+//
+// Desde que los seis sectores dejan elegir el dia, `fecha_hora` puede ser de ayer y
+// esta columna dice cuando se cargo de verdad. Es lo que Alexis daba por sentado:
+// "obviamente que se guarda la fecha de modificación, pero tendrían que poder hacerlo".
+//
+// NULL en todo lo anterior a esto. No se rellena con `fecha_hora`: hasta esta semana
+// las dos cosas coincidian siempre, pero afirmarlo fila por fila seria inventar un dato
+// que nadie registro. Un NULL se lee como "se cargo en el momento, como todo lo de
+// entonces"; un valor copiado se leeria como un hecho verificado.
+//
+// `recepciones` ya la tenia desde el principio y por eso no esta en esta lista.
+for (const tabla of [
+  'registros_pallet',
+  'registros_yogur',
+  'tinas',
+  'movimientos_saladero',
+  'movimientos_maduracion',
+  'movimientos_envasado',
+]) {
+  agregarColumna(tabla, 'registrado_en', 'TEXT')
+}
+
 agregarColumna('registros_pallet', 'litros', 'INTEGER')
 // Cuantos bultos entraron REALMENTE en el pallet y con cuantas unidades cada uno.
 // NULL en los registros viejos: se armaron antes de que existiera la distincion y no

@@ -3,12 +3,13 @@
 // estandarizado en papel ("precario pero bastante aceitado" [A2 00:21]).
 
 import {
-  $, hhmm, cola, red, horaServidor, pintarEstado, postear, sincronizar,
+  $, hhmm, cola, red, pintarEstado, postear, sincronizar,
   cargarCatalogo, configurarTablet, botones, hacerPasos, pintarMigas, cuentaRegresiva, registrarSW,
   configurarVuelta,
   pintarDesglose, sumarDesglose,
   nuevoId,
 } from '/comun.js'
+import { montarDia } from '/dia.js'
 
 const VENTANA_DESHACER = 60
 
@@ -17,14 +18,22 @@ const est = { operario: null, marca: null, producto: null, envase: null, ultimo:
 // 'ajustar' va a pantalla completa: el teclado numerico no entra junto con el
 // historial, y ademas es un momento de foco — se esta corrigiendo un numero.
 const mostrar = hacerPasos(
-  ['operario', 'marca', 'producto', 'envase', 'listo', 'ajustar'],
-  ['ajustar']
+  ['operario', 'marca', 'producto', 'envase', 'listo', 'ajustar', 'fecha'],
+  ['ajustar', 'fecha']
 )
+
+// El dia que se esta cargando. Casi siempre hoy; a veces el pallet que se olvidaron de
+// anotar ayer. Ver /dia.js.
+const dia = montarDia({ irA, alCambiar: refrescarHoy })
 
 function irA(paso) {
   mostrar(paso)
   $('btn-reiniciar').hidden = paso === 'operario'
-  pintarMigas([est.operario?.nombre, est.marca?.nombre, est.producto?.nombre, est.envase?.nombre])
+  dia.pintar(paso)
+  pintarMigas([
+    dia.etiqueta(),
+    est.operario?.nombre, est.marca?.nombre, est.producto?.nombre, est.envase?.nombre,
+  ])
 }
 
 // Vuelve a pedir el operario POR DEFECTO.
@@ -42,20 +51,25 @@ function reiniciar(conservarOperario = false) {
   est.marca = null
   est.producto = null
   est.envase = null
-  if (!conservarOperario) est.operario = null
+  // El dia vuelve a hoy junto con el nombre, y por la misma razon.
+  if (!conservarOperario) {
+    est.operario = null
+    dia.volverAHoy()
+  }
   irA(est.operario ? 'marca' : 'operario')
 }
 
 // ---------------------------------------------------------------- registrar
 
 async function registrar() {
-  const fecha = horaServidor()
+  const fecha = dia.momento()
   const cuerpo = {
     client_id: nuevoId(),
     operario_id: est.operario.id,
     marca_id: est.marca.id,
     producto_id: est.producto.id,
     envase_id: est.envase.id,
+    ...dia.campos(),
   }
   const local = {
     ...cuerpo,
@@ -74,7 +88,7 @@ async function registrar() {
   // Optimista: el operario ve la confirmacion ya. Que el POST llegue o se encole es
   // problema nuestro, no suyo - el ya solto el pallet y agarro el siguiente.
   est.ultimo = local
-  $('listo-hora').textContent = hhmm(fecha)
+  $('listo-hora').textContent = dia.sello(fecha)
   // Los litros se muestran si el formato los tiene cargados. Si es uno todavía sin
   // números, el pallet se registra igual y no se inventa nada.
   pintarConfirmacion()
@@ -292,7 +306,7 @@ async function refrescarHoy() {
   if (!red.hay) return
   try {
     const { registros, total, litros, por_marca_producto } =
-      await (await fetch('/api/registros')).json()
+      await (await fetch(`/api/registros${dia.consulta()}`)).json()
     $('total-hoy').textContent = total
     $('litros-hoy').textContent = (litros ?? 0).toLocaleString('es-AR')
     desgloseHoy = por_marca_producto ?? []

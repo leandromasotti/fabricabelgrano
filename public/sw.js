@@ -13,11 +13,14 @@
 // en 2,5 s (planta con WiFi al limite, o camara frigorifica sin senal) se sirve el
 // cache en vez de dejar la pantalla colgada esperando.
 
-const CACHE = 'fb-v20'
+const CACHE = 'fb-v21'
 const TIMEOUT = 2500
 
 const SHELL = [
   '/', '/index.html', '/styles.css', '/comun.js',
+  // El selector de dia. Lo importan las seis pantallas de sector Y recepcion: sin el
+  // en el cache, ninguna de las siete arranca sin red.
+  '/dia.js',
   '/icono-192.png', '/icono-512.png',
   '/planta.html', '/planta.js',
   '/recepcion.html', '/recepcion.js',

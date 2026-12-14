@@ -28,12 +28,13 @@
 // a mano.
 
 import {
-  $, hhmm, cola, red, horaServidor, pintarEstado, postear, sincronizar,
+  $, hhmm, cola, red, pintarEstado, postear, sincronizar,
   cargarCatalogo, configurarTablet, botones, hacerPasos, pintarMigas, cuentaRegresiva, registrarSW,
   configurarVuelta,
   pintarDesglose, sumarDesglose,
   nuevoId,
 } from '/comun.js'
+import { montarDia } from '/dia.js'
 
 const VENTANA_DESHACER = 60
 
@@ -57,9 +58,13 @@ const est = {
 // 'ajustar' va a pantalla completa por lo mismo que en lecheria: el teclado numerico no
 // entra junto con el historial, y ademas es un momento de foco.
 const mostrar = hacerPasos(
-  ['operario', 'marca', 'producto', 'envase', 'cajas', 'ajustar', 'llenado', 'motivo', 'listo'],
-  ['cajas', 'ajustar'],
+  ['operario', 'marca', 'producto', 'envase', 'cajas', 'ajustar', 'llenado', 'motivo', 'listo', 'fecha'],
+  ['cajas', 'ajustar', 'fecha'],
 )
+
+// El dia que se esta cargando. Casi siempre hoy; a veces lo que se olvidaron de anotar
+// ayer. Ver /dia.js.
+const dia = montarDia({ irA, alCambiar: refrescarHoy })
 
 const esPote = (p) => p?.presentacion === 'caja'
 // El bin es el formato de UN solo bulto. No hace falta un flag: un pallet tiene muchas
@@ -69,7 +74,11 @@ const esBin = (e) => e?.bultos_por_pallet === 1
 function irA(paso) {
   mostrar(paso)
   $('btn-reiniciar').hidden = paso === 'operario'
-  pintarMigas([est.operario?.nombre, est.marca?.nombre, est.producto?.nombre, est.envase?.nombre])
+  dia.pintar(paso)
+  pintarMigas([
+    dia.etiqueta(),
+    est.operario?.nombre, est.marca?.nombre, est.producto?.nombre, est.envase?.nombre,
+  ])
 }
 
 // Vuelve a pedir el operario POR DEFECTO.
@@ -91,7 +100,11 @@ function reiniciar(conservarOperario = false) {
   est.ajusteStr = ''
   est.llenadoElegido = null
   est.corrigiendo = null
-  if (!conservarOperario) est.operario = null
+  // El dia vuelve a hoy junto con el nombre, y por la misma razon.
+  if (!conservarOperario) {
+    est.operario = null
+    dia.volverAHoy()
+  }
   irA(est.operario ? 'marca' : 'operario')
 }
 
@@ -188,7 +201,7 @@ function kilosDe(envase, bultos, unidades) {
 // ---------------------------------------------------------------- registrar
 
 async function registrar() {
-  const fecha = horaServidor()
+  const fecha = dia.momento()
   const pote = esPote(est.producto)
   const cajas = pote ? Number(est.cajasStr) : null
   const e = est.envase
@@ -203,6 +216,7 @@ async function registrar() {
     marca_id: est.marca.id,
     producto_id: est.producto.id,
     ...(pote ? { cajas } : { envase_id: e?.id }),
+    ...dia.campos(),
   }
   const unidades = pote
     ? cajas * (est.producto.unidades_por_bulto ?? 0)
@@ -229,7 +243,7 @@ async function registrar() {
   }
 
   est.ultimo = local
-  $('listo-hora').textContent = hhmm(fecha)
+  $('listo-hora').textContent = dia.sello(fecha)
   // Los kilos solo se muestran si el peso del sachet está confirmado. Mientras no lo
   // esté, mostrar un número redondo sería peor que no mostrar ninguno.
   pintarConfirmacion()
@@ -608,7 +622,7 @@ async function refrescarHoy() {
   if (!red.hay) return
   try {
     const { registros, pallets, bins, cajas, unidades, kilos, por_marca_producto } =
-      await (await fetch('/api/yogur')).json()
+      await (await fetch(`/api/yogur${dia.consulta()}`)).json()
     $('pallets-hoy').textContent = pallets ?? 0
     $('bins-hoy').textContent = bins
     $('cajas-hoy').textContent = cajas ?? 0
