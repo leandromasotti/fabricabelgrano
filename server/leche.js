@@ -241,9 +241,23 @@ export function montarLeche(app, db, { ahora, hoyLocal }) {
   })
 
   app.post('/api/leche/mediciones', async (req, res) => {
-    const n = Number(req.body?.litros)
-    // Se acepta el cero: un tanque vacío es un dato, y es justo el que hay que poder
+    // Se acepta el CERO: un tanque vacío es un dato, y es justo el que hay que poder
     // cargar un lunes a la mañana antes de que llegue el primer camión.
+    //
+    // Pero NO se acepta el vacío, y por eso esto no es un `Number()` pelado: `Number()`
+    // convierte `null`, `''` y `[]` en 0, así que un formulario mandado sin completar
+    // entraría como "el tanque está vacío". Una medición es el punto de apoyo de toda
+    // la cuenta: "no puse nada" no puede significar "no hay leche". Y como el cero es
+    // válido a propósito, después no hay forma de distinguir uno del otro.
+    //
+    // Es al revés que en la receta, donde el vacío SÍ significa algo ("todavía no se
+    // sabe") y se guarda como NULL. Dos campos de litros, dos lecturas del vacío, y
+    // cada una dice lo que ese campo necesita decir.
+    const crudo = req.body?.litros
+    const n =
+      typeof crudo === 'number' ? crudo
+      : typeof crudo === 'string' && crudo.trim() !== '' ? Number(crudo)
+      : NaN
     if (!Number.isFinite(n) || n < 0) return res.status(400).json({ error: 'litros inválidos' })
     if (n > 1_000_000) return res.status(400).json({ error: 'litros fuera de rango' })
     const observacion = typeof req.body?.observacion === 'string' ? req.body.observacion.trim() : ''

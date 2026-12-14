@@ -80,6 +80,10 @@ Un queso sin receta descuenta **cero**, y mirando sólo el total eso no se disti
 Por eso:
 
 - la columna es **NULL**, no cero, y el servidor **rechaza el cero** al cargar la receta;
+- también rechaza lo que *se convertiría* en cero al guardarse —la columna de la tina
+  guarda dos decimales, la del yogur tres— porque `0,0001` es mayor que cero y
+  quedaría guardado como `0,00`. Eso sería lo peor de los dos mundos: una **receta
+  fantasma**, que no figura entre las que faltan y descuenta cero;
 - el ABM muestra `falta: L por tina` en amarillo en los que no la tienen;
 - la pantalla de leche cruda dice **"El remanente está incompleto"** y lista cuáles;
 - **el tablero de pared también**, pegado al número:
@@ -97,6 +101,19 @@ Un remanente al que le falta la receta del cremoso es un número que todavía no
 eso tiene que verse **donde se lo lee**, no en una pantalla de configuración.
 
 ---
+
+## El vacío significa algo distinto en cada campo
+
+Son dos campos de litros y el vacío se lee al revés en cada uno. No es un descuido:
+
+| | vacío significa | se guarda |
+|---|---|---|
+| **receta** | "todavía no se sabe" | `NULL`, y el queso aparece entre los que faltan |
+| **medición de tanque** | nada — se rechaza | el cero SÍ se acepta, pero escrito a propósito |
+
+La medición es el punto de apoyo de toda la cuenta, y el cero es un valor legítimo (un
+tanque vacío un lunes a la mañana). Por eso no puede aceptarse un formulario en blanco:
+una vez guardado no hay forma de distinguir *"no puse nada"* de *"no hay leche"*.
 
 ## La cuenta, entera
 

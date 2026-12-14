@@ -43,14 +43,32 @@ const texto = (v) => (typeof v === 'string' ? v.trim() : '')
  * queso sin receta no descuenta nada del tanque, y el tablero lo dice en vez de
  * mostrar un remanente que parece bueno. Por eso se acepta el vacío y se rechaza el
  * cero: un cero sería afirmar que ese queso no lleva leche.
+ *
+ * `decimales` son los que la COLUMNA tiene de verdad —2 para la tina, 3 para la unidad
+ * de yogur— y el redondeo pasa ANTES de aprobar el valor, no después. Las dos cosas
+ * importan, y las dos salieron de probar valores raros a propósito:
+ *
+ *   - Redondear a 3 decimales algo que la columna guarda con 2 hace que el mismo ABM
+ *     deje un número en SQLite y otro en PostgreSQL.
+ *   - Aprobar antes de redondear deja pasar 0,0001: es mayor que cero, así que la
+ *     validación lo acepta, y recién después se convierte en 0. Queda una RECETA
+ *     FANTASMA: la columna no es NULL, así que el queso no figura entre los que
+ *     faltan, pero cada tina descuenta cero. El remanente queda alto y nadie avisa,
+ *     que es exactamente lo que todo este módulo trata de evitar.
  */
-function receta(valor, actual, { tope }) {
+function receta(valor, actual, { tope, decimales }) {
   if (valor === undefined) return { valor: actual ?? null }
   if (valor === null || valor === '') return { valor: null }
   const n = Number(valor)
   if (!Number.isFinite(n) || n <= 0) return { error: 'los litros de leche tienen que ser un número mayor que cero, o vacío si todavía no se sabe' }
   if (n > tope) return { error: `los litros de leche no pueden pasar de ${tope}` }
-  return { valor: Math.round(n * 1000) / 1000 }
+
+  const paso = 10 ** decimales
+  const redondeado = Math.round(n * paso) / paso
+  if (redondeado <= 0) {
+    return { error: `los litros de leche no pueden ser menos de ${1 / paso}, o vacío si todavía no se sabe` }
+  }
+  return { valor: redondeado }
 }
 
 /**
@@ -247,7 +265,7 @@ export const MAESTROS = {
 
       // Cuánta leche se lleva una tina de este queso. Es lo que descuenta del tanque.
       // Una tina de cremoso son los mismos litros salgan 117 o 124 piezas.
-      const litros = receta(cuerpo?.litros_leche_por_tina, actual?.litros_leche_por_tina, { tope: 100000 })
+      const litros = receta(cuerpo?.litros_leche_por_tina, actual?.litros_leche_por_tina, { tope: 100000, decimales: 2 })
       if (litros.error) return { error: litros.error }
 
       return {
@@ -341,7 +359,7 @@ export const MAESTROS = {
       // un número que descontaría la leche dos veces.
       const litros =
         familia === 'yogur'
-          ? receta(cuerpo?.litros_leche_por_unidad, actual?.litros_leche_por_unidad, { tope: 1000 })
+          ? receta(cuerpo?.litros_leche_por_unidad, actual?.litros_leche_por_unidad, { tope: 1000, decimales: 3 })
           : { valor: null }
       if (litros.error) return { error: litros.error }
 

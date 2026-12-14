@@ -771,10 +771,25 @@ function FilaMarca({ marca: m }: { marca: MarcaMaestro }) {
  */
 const aTexto = (n: number | null) => (n == null ? '' : String(n))
 const aNumero = (t: string) => (t.trim() === '' ? null : Number(t))
-const recetaValida = (t: string) => {
+/**
+ * Cuántos decimales guarda cada columna de verdad: dos la tina, tres la unidad de
+ * yogur. No es un detalle de formato. Lo que se redondea a CERO al guardarse no puede
+ * aceptarse, porque una receta en cero es peor que no tenerla: el queso deja de
+ * figurar entre los que faltan y cada tina descuenta cero.
+ *
+ * La regla es la MISMA que la del servidor —redondear y recién ahí mirar si queda algo
+ * mayor que cero— y no un mínimo a ojo. La diferencia se ve justo en el borde: 0,005
+ * redondea a 0,01, así que es válido, y un mínimo de 0,01 lo habría marcado en rojo
+ * mientras el servidor lo aceptaba.
+ */
+const DECIMALES_POR_TINA = 2
+const DECIMALES_POR_UNIDAD = 3
+const recetaValida = (t: string, decimales = DECIMALES_POR_TINA) => {
   if (t.trim() === '') return true
   const n = Number(t)
-  return Number.isFinite(n) && n > 0
+  if (!Number.isFinite(n) || n <= 0) return false
+  const paso = 10 ** decimales
+  return Math.round(n * paso) / paso > 0
 }
 
 const PASTAS = [
@@ -822,15 +837,17 @@ function Receta({
   etiqueta,
   unidad = 'L por tina',
   paso = '1',
+  decimales = DECIMALES_POR_TINA,
 }: {
   valor: string
   alCambiar: (v: string) => void
   etiqueta: string
   unidad?: string
   paso?: string
+  decimales?: number
 }) {
   const falta = valor.trim() === ''
-  const mal = !recetaValida(valor)
+  const mal = !recetaValida(valor, decimales)
   return (
     <span className="flex items-center gap-1.5">
       <input
@@ -1130,7 +1147,7 @@ function FamiliaProductos({
       <Alta
         titulo={`Agregar producto de ${familia.nombre.toLowerCase()}`}
         crear={crear}
-        puedeCrear={nombre.trim().length > 0 && recetaValida(litros)}
+        puedeCrear={nombre.trim().length > 0 && recetaValida(litros, DECIMALES_POR_UNIDAD)}
         alCrear={() =>
           crear.mutate(
             {
@@ -1189,6 +1206,7 @@ function FamiliaProductos({
             etiqueta="Litros de leche por unidad del producto nuevo"
             unidad="L de leche por unidad"
             paso="0.001"
+            decimales={DECIMALES_POR_UNIDAD}
           />
         )}
       </Alta>
@@ -1256,7 +1274,7 @@ function FilaProducto({
       marca !== marcaGuardada ||
       (esYogur && litros !== aTexto(p.litros_leche_por_unidad))) &&
     nombre.trim().length > 0 &&
-    recetaValida(litros)
+    recetaValida(litros, DECIMALES_POR_UNIDAD)
 
   return (
     <Fila
@@ -1299,6 +1317,7 @@ function FilaProducto({
           etiqueta={`Litros de leche por unidad de ${p.nombre}`}
           unidad="L de leche por unidad"
           paso="0.001"
+          decimales={DECIMALES_POR_UNIDAD}
         />
       )}
       <ElegirMarca

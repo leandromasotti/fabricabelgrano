@@ -92,6 +92,25 @@ async function tieneTabla(tabla) {
   return Boolean(r)
 }
 
+/**
+ * Si una columna ya tiene puesto su CHECK de "mayor que cero". Sólo PostgreSQL: en
+ * SQLite no se puede agregar un CHECK a una tabla que ya existe sin recrearla entera,
+ * y la base de la planta es PostgreSQL.
+ */
+async function tieneCheck(tabla, columna) {
+  if (motor !== 'postgres') return true
+  const r = await db
+    .prepare(
+      `SELECT 1 AS hay
+         FROM pg_constraint c
+         JOIN pg_class t ON t.oid = c.conrelid
+        WHERE t.relname = ? AND c.contype = 'c'
+          AND pg_get_constraintdef(c.oid) LIKE ?`,
+    )
+    .get(tabla, `%${columna}%> (0)%`)
+  return Boolean(r)
+}
+
 // El orden que tienen que quedar las secciones del tablero, con la nueva en el medio.
 // Se escribe entero y no como un "+1 a los de abajo": corrido dos veces, un incremento
 // deja la lista desordenada y este archivo tiene que poder correrse las veces que haga
@@ -133,6 +152,67 @@ const pasos = [
       const tipo = motor === 'postgres' ? 'NUMERIC(10,3)' : 'REAL'
       await db.exec(`ALTER TABLE productos ADD COLUMN litros_leche_por_unidad ${tipo}`)
       return tipo
+    },
+  },
+  {
+    // ESTE PASO NACIO DE PROBAR VALORES RAROS A PROPOSITO.
+    //
+    // El esquema 001 declara las dos columnas con CHECK (> 0). Esta migración, que es
+    // por donde pasó la planta, las agregaba SIN el check: una instalación nueva y una
+    // migrada terminaban con reglas distintas, y la migrada aceptaba en silencio una
+    // receta de cero.
+    //
+    // Una receta en cero es peor que no tenerla: la columna no es NULL, así que el
+    // queso no figura entre los que faltan, y cada tina descuenta cero. El remanente
+    // queda alto sin que nadie avise.
+    //
+    // Por eso el paso hace las dos cosas: primero devuelve a NULL los ceros que ya
+    // hubiera —vuelven a aparecer como "falta cargar", que es la verdad— y después pone
+    // el CHECK. En ese orden, porque el CHECK no entra si quedan filas que lo violan.
+    titulo: 'Las recetas en cero vuelven a "falta cargarla"',
+    async hace_falta() {
+      const q = await db
+        .prepare('SELECT COUNT(*) AS n FROM tipos_queso WHERE litros_leche_por_tina <= 0')
+        .get()
+      const y = await db
+        .prepare('SELECT COUNT(*) AS n FROM productos WHERE litros_leche_por_unidad <= 0')
+        .get()
+      const ceros = Number(q.n) + Number(y.n)
+      return (
+        ceros > 0 ||
+        !(await tieneCheck('tipos_queso', 'litros_leche_por_tina')) ||
+        !(await tieneCheck('productos', 'litros_leche_por_unidad'))
+      )
+    },
+    detalle() {
+      return 'un cero no es una receta: vuelve a NULL y la base deja de aceptarlo'
+    },
+    async aplica() {
+      const q = await db
+        .prepare('UPDATE tipos_queso SET litros_leche_por_tina = NULL WHERE litros_leche_por_tina <= 0')
+        .run()
+      const y = await db
+        .prepare('UPDATE productos SET litros_leche_por_unidad = NULL WHERE litros_leche_por_unidad <= 0')
+        .run()
+      const limpiadas = (q.changes ?? 0) + (y.changes ?? 0)
+
+      const partes = []
+      if (limpiadas) partes.push(`${limpiadas} receta(s) en cero vueltas a vacío`)
+      if (motor === 'postgres') {
+        if (!(await tieneCheck('tipos_queso', 'litros_leche_por_tina'))) {
+          await db.exec(
+            'ALTER TABLE tipos_queso ADD CONSTRAINT tipos_queso_litros_leche_por_tina_check CHECK (litros_leche_por_tina > 0)',
+          )
+          partes.push('CHECK en tipos_queso')
+        }
+        if (!(await tieneCheck('productos', 'litros_leche_por_unidad'))) {
+          await db.exec(
+            'ALTER TABLE productos ADD CONSTRAINT productos_litros_leche_por_unidad_check CHECK (litros_leche_por_unidad > 0)',
+          )
+          partes.push('CHECK en productos')
+        }
+      }
+      return partes.length ? partes.join(' + ') : 'no había ceros ni faltaba el CHECK'
     },
   },
   {
