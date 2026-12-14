@@ -282,6 +282,13 @@ function pintarAcidez() {
   // opcional en la base. Si la tecla exigiera un número, el operario que no midió
   // tendría que inventar uno para poder seguir, y un 15,0 inventado es peor que un
   // vacío honesto — el vacío se ve, el inventado no.
+  //
+  // Y se habilita ACÁ, explícitamente. armarTeclado() crea las tres teclas de OK
+  // apagadas, y las de litros y temperatura se prenden solas en su pintar(). Esta
+  // no tenía quién la prendiera: el comentario de arriba decía la intención y nadie
+  // la escribía, así que LISTO nacía apagado y se quedaba apagado para siempre. La
+  // entrega no se podía terminar de cargar, ni midiendo ni sin medir.
+  $('tecla-acidez').disabled = false
   const aviso = $('acidez-aviso')
   const v10 = Number(est.acidezStr || 0) / 10
   aviso.hidden = !est.acidezStr || v10 <= ACIDEZ_ALTA
