@@ -161,12 +161,23 @@ El instalador imprime la lista al terminar. Con la IP del servidor en `192.168.0
 |---|---|
 | Recepción | `http://192.168.0.10:3000/recepcion.html` |
 | Lechería | `http://192.168.0.10:3000/lecheria.html` |
-| **Yogures + Lechería** | `http://192.168.0.10:3000/planta.html?sectores=yogures,lecheria` |
+| **Yogures + Lechería** | `http://192.168.0.10:3000/planta.html?sectores=yogures,lecheria&sala=yogures` |
 | Quesería + Saladero | `http://192.168.0.10:3000/planta.html` |
 | Envasado | `http://192.168.0.10:3000/envasado.html` |
 | Maduración | `http://192.168.0.10:3000/maduracion.html` |
 | Armado de pedidos | `http://192.168.0.10:3000/pedidos.html` |
 | Escritorio | `http://192.168.0.10:3000/app` |
+
+> ⚠️ **El `&sala=yogures` de la tablet compartida no es opcional.** Es lo que hace que
+> esa tablet cuente sólo los pallets de leche armados en la sala del yogur. Sin él, su
+> panel vuelve a mostrar también los de la sala de leche —que son la enorme mayoría— y
+> el cartón del operario deja de servirle: ve 10 pallets cuando armó 1.
+>
+> La tablet exclusiva de lechería **no necesita ningún parámetro**: sin él se asume
+> lechería, que es la sala de la única tablet que no pasa por `/planta.html`.
+>
+> Si la compartida ya estaba **instalada como app**, hay que desinstalarla y volver a
+> instalarla: el `start_url` queda congelado en el momento de instalar.
 
 ### El modo kiosco cambia: no más PWA
 

@@ -8,10 +8,16 @@ import {
   configurarVuelta,
   pintarDesglose, sumarDesglose,
   nuevoId,
+  salaDeLaTablet,
 } from '/comun.js'
 import { montarDia } from '/dia.js'
 
 const VENTANA_DESHACER = 60
+
+// La sala de esta tablet. Decide DOS cosas: con que sala se guarda cada pallet que se
+// arma aca, y que pallets cuenta el carton de abajo. Las dos tienen que usar la misma o
+// el operario registraria en un lado y veria el total de otro.
+const SALA = salaDeLaTablet()
 
 const est = { operario: null, marca: null, producto: null, envase: null, ultimo: null, timer: null }
 // El paso de envase tiene 3 opciones: entra sin ocultar el historial.
@@ -69,6 +75,9 @@ async function registrar() {
     marca_id: est.marca.id,
     producto_id: est.producto.id,
     envase_id: est.envase.id,
+    // En que sala se armo. Va en el CUERPO y no en la URL del POST porque tiene que
+    // viajar tambien cuando el pallet sale de la cola offline.
+    sala: SALA,
     ...dia.campos(),
   }
   const local = {
@@ -302,11 +311,19 @@ function sumarAlDesglose(marca, producto) {
   pintarDesglose($('desglose-hoy'), desgloseHoy)
 }
 
+// El dia elegido y la sala, en una sola cadena. `dia.consulta()` devuelve '' o
+// '?fecha=...', asi que armarla a mano con un `&` se rompia justo en el caso de hoy.
+function consultaDelDia() {
+  const p = new URLSearchParams(dia.consulta())
+  p.set('sala', SALA)
+  return `?${p}`
+}
+
 async function refrescarHoy() {
   if (!red.hay) return
   try {
     const { registros, total, litros, por_marca_producto } =
-      await (await fetch(`/api/registros${dia.consulta()}`)).json()
+      await (await fetch(`/api/registros${consultaDelDia()}`)).json()
     $('total-hoy').textContent = total
     $('litros-hoy').textContent = (litros ?? 0).toLocaleString('es-AR')
     desgloseHoy = por_marca_producto ?? []

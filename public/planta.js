@@ -17,7 +17,7 @@
 // de la fabrica: puede haber una compartida y tres dedicadas al mismo tiempo, y una
 // opcion global no sabria distinguirlas.
 
-import { $, red, pintarEstado, sincronizar, registrarSW, botones } from '/comun.js'
+import { $, red, pintarEstado, sincronizar, registrarSW, botones, SALAS } from '/comun.js'
 
 const SECTORES = {
   recepcion: { nombre: 'Recepción', detalle: 'Leche cruda que entra', url: '/recepcion.html' },
@@ -47,6 +47,21 @@ const claves = sinLimpiar.filter((c) => SECTORES[c])
 // vacia: una tablet amurada sin botones no tiene como salir de ahi.
 const elegidos = claves.length ? claves : POR_DEFECTO
 
+// EN QUE SALA ESTA ESTA TABLET, que no es lo mismo que que sectores atiende.
+//
+// En la sala del yogur tambien se envasa leche, asi que esta tablet y la exclusiva de
+// lecheria cargan las dos en el mismo lado. Sin esto, el operario del yogur abria su
+// panel y veia los pallets de la otra sala mezclados con el suyo ("no me gusta que
+// aparezca en la tablet compartida con yogurt los pallets que van haciendo en la otra
+// tablet", Alexis 14/12).
+//
+//   /planta.html?sectores=yogures,lecheria&sala=yogures
+//
+// Viaja a la pantalla del sector en su URL, igual que `volver`. Si no viene, cada
+// pantalla asume lecheria, que es la sala de la tablet que NO pasa por aca.
+const salaCruda = new URLSearchParams(location.search).get('sala')
+const sala = SALAS.includes(salaCruda) ? salaCruda : null
+
 // UN NOMBRE MAL ESCRITO NO SE PUEDE COMER UN SECTOR EN SILENCIO.
 //
 // `?sectores=yogur,lecheria` —en singular— dejaba la pantalla con Lecheria sola, sin
@@ -55,14 +70,31 @@ const elegidos = claves.length ? claves : POR_DEFECTO
 //
 // El aviso queda a la vista y no bloquea: los sectores que SI se entendieron siguen
 // funcionando, que es lo que la planta necesita mientras tanto.
+const avisos = []
+
 const desconocidos = sinLimpiar.filter((c) => !SECTORES[c])
 if (desconocidos.length) {
-  const aviso = $('aviso-sectores')
   const cuales = desconocidos.map((c) => `«${c}»`).join(', ')
-  aviso.textContent =
+  avisos.push(
     `No reconocí ${cuales} en la dirección de esta tablet` +
-    (claves.length ? '.' : ', así que abrí con los sectores por defecto.') +
-    ` Los nombres válidos son: ${Object.keys(SECTORES).join(', ')}.`
+      (claves.length ? '.' : ', así que abrí con los sectores por defecto.') +
+      ` Los nombres válidos son: ${Object.keys(SECTORES).join(', ')}.`,
+  )
+}
+
+// Una sala mal escrita es peor que un sector mal escrito: no se nota. La tablet sigue
+// andando, pero guarda y cuenta como si estuviera en la otra sala, que es exactamente el
+// problema que esto vino a resolver. Por eso tambien se avisa a la vista.
+if (salaCruda && !sala) {
+  avisos.push(
+    `No reconocí «${salaCruda}» como sala, así que esta tablet va a guardar y contar ` +
+      `como ${SALAS[0]}. Las salas válidas son: ${SALAS.join(', ')}.`,
+  )
+}
+
+if (avisos.length) {
+  const aviso = $('aviso-sectores')
+  aviso.textContent = avisos.join(' ')
   aviso.hidden = false
 }
 
@@ -82,7 +114,10 @@ const volver = encodeURIComponent(location.pathname + location.search)
 // el start_url queda congelado en el momento de instalar.
 const ligaManifiesto = document.querySelector('link[rel="manifest"]')
 if (ligaManifiesto) {
-  ligaManifiesto.href = `/manifest.json?para=planta&sectores=${elegidos.join(',')}`
+  // La sala va en el start_url por lo mismo que los sectores: si el icono instalado
+  // abriera sin ella, la tablet compartida amaneceria contando la sala equivocada.
+  ligaManifiesto.href =
+    `/manifest.json?para=planta&sectores=${elegidos.join(',')}` + (sala ? `&sala=${sala}` : '')
 }
 
 // Mismo formato de tarjeta que los envases de lecheria: titulo grande y una linea chica
@@ -91,7 +126,7 @@ botones(
   $('op-sectores'),
   elegidos.map((c) => ({ id: c, ...SECTORES[c] })),
   (s) => {
-    location.href = `${s.url}?volver=${volver}`
+    location.href = `${s.url}?volver=${volver}${sala ? `&sala=${sala}` : ''}`
   },
   (s) => {
     const chico = document.createElement('small')

@@ -611,6 +611,17 @@ agregarColumna('registros_pallet', 'bultos', 'INTEGER')
 agregarColumna('registros_pallet', 'unidades_por_bulto', 'INTEGER')
 agregarColumna('registros_pallet', 'envase_id', 'INTEGER REFERENCES envases(id)')
 
+// En que sala se armo el pallet. En la del yogur TAMBIEN se envasa leche ("tambien ahi
+// se elabora leche en esas maquinas", Alexis 10/11), asi que hay dos tablets cargando
+// pallets de leche y hasta ahora caian todos en la misma bolsa: el operario del yogur
+// abria su tablet y veia los 9 pallets de la sala de leche mezclados con el suyo.
+//
+// NULL en todo lo anterior al 14/12/2026: de esos pallets no sabemos en que sala se
+// armaron, y no se rellenan. Los informes del escritorio los siguen contando igual
+// —no filtran por sala— y los paneles de las tablets son por dia, asi que el hueco se
+// cierra solo a la manana siguiente.
+agregarColumna('registros_pallet', 'sala', 'TEXT')
+
 // Relleno de los pallets ANTERIORES a que existieran los envases.
 //
 // La condicion es `envase_id IS NULL`, no `litros IS NULL`, y la diferencia importa:

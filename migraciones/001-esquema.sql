@@ -279,6 +279,18 @@ CREATE TABLE registros_pallet (
   -- históricos conservan la equivalencia que era cierta el día que se armaron.
   -- NULL es legítimo: el formato todavía no tiene sus números cargados.
   litros       INTEGER,
+  -- En qué sala se armó el pallet: 'lecheria' o 'yogures'.
+  --
+  -- En la sala del yogur también se envasa leche, así que hay DOS tablets cargando
+  -- pallets de leche. Sin esta columna los totales de una sala incluían los de la otra,
+  -- y el cartón del operario del yogur mostraba 10 pallets cuando él había hecho 1.
+  --
+  -- Nullable a propósito: NULL = anterior al 14/12/2026, cuando no se registraba. No se
+  -- rellena, porque de esos pallets no sabemos la sala y un valor inventado se leería
+  -- después como un hecho. Sin CHECK ni enum: el día que la fábrica agregue una tercera
+  -- sala no queremos que la tablet nueva falle al registrar; la lista válida la aplica
+  -- el servidor, que puede corregirse sin tocar la base.
+  sala         TEXT,
   anulado      BOOLEAN     NOT NULL DEFAULT false,
   anulado_en   TIMESTAMPTZ
 );

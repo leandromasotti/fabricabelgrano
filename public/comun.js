@@ -201,6 +201,25 @@ export function botones(contenedor, items, alTocar, etiqueta = (i) => i.nombre) 
   )
 }
 
+// EN QUE SALA ESTA ESTA TABLET.
+//
+// En la sala del yogur tambien se envasa leche, asi que hay DOS tablets cargando pallets
+// de leche y cada una tiene que ver SOLO los suyos: si en el dia hay 10 pallets y 9 son
+// de la sala de leche, el operario del yogur tiene que ver 1. Ver el comentario largo en
+// server/index.js, que es donde se filtra.
+//
+// Va en la URL del kiosco y no en la configuracion de la fabrica por lo mismo que
+// `?sectores=`: es una decision de ESTA tablet, y puede haber varias distintas a la vez.
+//
+// Por defecto lecheria, asi que la tablet exclusiva no necesita que nadie le toque la
+// URL; la compartida se abre con `&sala=yogures`.
+export const SALAS = ['lecheria', 'yogures']
+
+export const salaDeLaTablet = () => {
+  const pedida = new URLSearchParams(location.search).get('sala')
+  return SALAS.includes(pedida) ? pedida : SALAS[0]
+}
+
 // El historial del dia: se muestra solo si la configuracion lo pide.
 //
 // Arranca apagado. En una tablet amurada, la lista de lo que cargaron otros compite con

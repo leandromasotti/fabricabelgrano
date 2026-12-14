@@ -679,6 +679,58 @@ app.get('/api/recepciones.csv', async (req, res) => {
 
 // ---------------------------------------------------------------- lecheria
 
+// LAS DOS SALAS DONDE SE ARMAN PALLETS DE LECHE
+//
+// "No me gusta que aparezca en la tablet compartida con yogurt los pallets que van
+//  haciendo en la otra tablet, que es la exclusiva de lecheria." [Alexis, 14/12]
+//
+// En la sala del yogur tambien se envasa leche ("tambien ahi se elabora leche en esas
+// maquinas", 10/11), asi que hay DOS tablets cargando en `registros_pallet`. Hasta ahora
+// los totales y el historial salian sin distinguir: si en el dia habia 10 pallets y 9
+// eran de la sala de leche, el operario del yogur veia los 10 y el carton no le servia
+// para nada. Cada sala tiene que ver lo suyo.
+//
+// SON LAS MISMAS CLAVES QUE `?sectores=` DE /planta.html, a proposito: la URL del kiosco
+// de la tablet compartida queda
+//
+//   /planta.html?sectores=yogures,lecheria&sala=yogures
+//
+// y no hay dos vocabularios que aprender. La sala por defecto es lecheria, asi que la
+// tablet exclusiva no necesita que nadie le toque la URL.
+const SALAS = ['lecheria', 'yogures']
+const SALA_POR_DEFECTO = 'lecheria'
+
+// Para el POST. Una sala que no reconocemos NO rechaza el registro: se guarda con la
+// de por defecto. Perder un pallet real por un parametro mal escrito en el kiosco seria
+// mucho peor que un pallet atribuido a la sala equivocada, que ademas se corrige despues.
+const salaDondeSeArmo = (valor) => (SALAS.includes(valor) ? valor : SALA_POR_DEFECTO)
+
+// Para el GET. Sin `?sala=` NO se filtra: es lo que hacen el escritorio y los informes,
+// que siguen viendo la fabrica entera. Una sala invalida tambien muestra todo, nunca una
+// pantalla de error en la cara del encargado — mismo criterio que el filtro de tambos.
+const salaPedida = (req) => (SALAS.includes(req.query.sala) ? req.query.sala : null)
+
+// El filtro entra en las SEIS consultas del endpoint, no solo en el listado: si los
+// totales contaran toda la fabrica mientras la lista muestra una sala, los numeros de la
+// misma pantalla se contradicen. Mismo motivo y misma forma que `conTambos`.
+const sentenciasSala = new Map()
+
+function conSala(plantilla, sala) {
+  const clave = `${sala ? 'una' : 'todas'}|${plantilla}`
+  if (!sentenciasSala.has(clave)) {
+    sentenciasSala.set(
+      clave,
+      db.prepare(plantilla.replace('/*SALA*/', sala ? 'AND r.sala = ?' : '')),
+    )
+  }
+  return sentenciasSala.get(clave)
+}
+
+// Los parametros en el orden en que aparecen los `?`: el de la sala va despues del rango
+// y antes de lo que venga al final (el LIMIT/OFFSET del listado paginado).
+const conRango = (desde, hasta, sala, ...resto) =>
+  sala ? [desde, hasta, sala, ...resto] : [desde, hasta, ...resto]
+
 const qPallet = {
   porClientId: db.prepare('SELECT id FROM registros_pallet WHERE client_id = ?'),
   porClientIdCompleto: db.prepare(`
@@ -699,10 +751,10 @@ const qPallet = {
   insertar: db.prepare(`
     INSERT INTO registros_pallet
       (client_id, fecha_hora, registrado_en, origen, sincronizado, operario_id, marca_id, producto_id,
-       envase_id, bultos, unidades_por_bulto, litros)
+       envase_id, bultos, unidades_por_bulto, litros, sala)
     VALUES
       (@client_id, @fecha_hora, @registrado_en, @origen, @sincronizado, @operario_id, @marca_id, @producto_id,
-       @envase_id, @bultos, @unidades_por_bulto, @litros)
+       @envase_id, @bultos, @unidades_por_bulto, @litros, @sala)
   `),
   // Correccion dentro de la ventana de la tablet. Va por client_id y no por id porque
   // el pallet puede estar todavia en la cola offline, sin id del servidor.
@@ -725,7 +777,7 @@ const qPallet = {
       LEFT JOIN envases e ON e.id = r.envase_id
      WHERE r.id = ?
   `),
-  delDia: db.prepare(`
+  delDia: `
     SELECT r.id, r.client_id, r.fecha_hora, r.origen, r.anulado, r.litros,
            -- Lo que realmente se armo, congelado en el alta. bultos_formato viene del
            -- envase y sirve para una sola cosa: saber si el pallet fue completo o no.
@@ -740,11 +792,12 @@ const qPallet = {
      -- Por RANGO: un solo día es el rango de un día, así que no hacen falta dos
      -- consultas ni dos caminos que mantener.
      WHERE date(r.fecha_hora, 'localtime') BETWEEN ? AND ?
+       /*SALA*/
      ORDER BY r.fecha_hora DESC
-  `),
+  `,
   // Una página del listado. El CSV NO usa esta: baja el período completo, que es
   // justamente para lo que se baja un CSV.
-  pagina: db.prepare(`
+  pagina: `
     SELECT r.id, r.client_id, r.fecha_hora, r.origen, r.anulado, r.litros,
            r.bultos, r.unidades_por_bulto,
            o.nombre AS operario, m.nombre AS marca, p.nombre AS producto,
@@ -755,45 +808,50 @@ const qPallet = {
       JOIN productos p ON p.id = r.producto_id
       LEFT JOIN envases e ON e.id = r.envase_id
      WHERE date(r.fecha_hora, 'localtime') BETWEEN ? AND ?
+       /*SALA*/
      ORDER BY r.fecha_hora DESC
      LIMIT ? OFFSET ?
-  `),
+  `,
   // Los totales salen del PERÍODO, no de la página. Un KPI que cambiara al pasar de
   // página no sería un total de nada.
-  resumen: db.prepare(`
+  resumen: `
     SELECT COUNT(*) AS vivos,
            COALESCE(SUM(r.litros), 0) AS litros,
            SUM(CASE WHEN r.litros IS NULL THEN 1 ELSE 0 END) AS sin_litros
       FROM registros_pallet r
      WHERE r.anulado = 0 AND date(r.fecha_hora, 'localtime') BETWEEN ? AND ?
-  `),
+       /*SALA*/
+  `,
   // Cuántas filas hay para paginar. Incluye las anuladas, que se muestran igual.
-  filas: db.prepare(`
+  filas: `
     SELECT COUNT(*) AS n FROM registros_pallet r
      WHERE date(r.fecha_hora, 'localtime') BETWEEN ? AND ?
-  `),
-  porProducto: db.prepare(`
+       /*SALA*/
+  `,
+  porProducto: `
     SELECT p.nombre AS producto, COUNT(*) AS n
       FROM registros_pallet r
       JOIN productos p ON p.id = r.producto_id
      WHERE r.anulado = 0 AND date(r.fecha_hora, 'localtime') BETWEEN ? AND ?
+       /*SALA*/
      GROUP BY p.id, p.nombre
      ORDER BY n DESC
-  `),
+  `,
   // Lo mismo pero abierto por MARCA además de producto, que es como lo cuenta el operario
   // de lechería: "descremada de Obenac" y "descremada de Belgrano" son dos pilas
   // distintas en el piso. Va aparte y no reemplaza a porProducto porque el reporte del
   // encargado sí quiere el total por producto, sin abrir por marca.
-  porMarcaProducto: db.prepare(`
+  porMarcaProducto: `
     SELECT m.nombre AS marca, p.nombre AS producto,
            COUNT(*) AS n, COALESCE(SUM(r.litros), 0) AS litros
       FROM registros_pallet r
       JOIN productos p ON p.id = r.producto_id
       JOIN marcas    m ON m.id = r.marca_id
      WHERE r.anulado = 0 AND date(r.fecha_hora, 'localtime') BETWEEN ? AND ?
+       /*SALA*/
      GROUP BY m.id, m.nombre, p.id, p.nombre
      ORDER BY n DESC
-  `),
+  `,
   anular: db.prepare(
     'UPDATE registros_pallet SET anulado = 1, anulado_en = ? WHERE id = ? AND anulado = 0'
   ),
@@ -849,6 +907,9 @@ app.post('/api/registros', async (req, res) => {
     bultos: b ?? null,
     unidades_por_bulto: u ?? null,
     litros: litrosDePallet(formato, b, u),
+    // En que sala se armo. La manda la tablet; sin ella se asume la de lecheria, que es
+    // la unica que carga pallets sin pasar por /planta.html.
+    sala: salaDondeSeArmo(req.body?.sala),
   })
   res.status(201).json(await qPallet.detalle.get(info.lastInsertRowid))
 })
@@ -899,20 +960,25 @@ const POR_PAGINA = 25
 
 app.get('/api/registros', async (req, res) => {
   const [desde, hasta] = rangoDia(req)
+  // Sin `?sala=` sale la fabrica entera, que es lo que quiere el escritorio. Las tablets
+  // la mandan siempre y cada una ve lo suyo.
+  const sala = salaPedida(req)
 
   const porPagina = Math.min(Math.max(Number(req.query.porPagina) || POR_PAGINA, 1), 500)
-  const filas = Number((await qPallet.filas.get(desde, hasta)).n)
+  const filas = Number((await conSala(qPallet.filas, sala).get(...conRango(desde, hasta, sala))).n)
   const paginas = Math.max(Math.ceil(filas / porPagina), 1)
   // Si alguien pide la página 9 de un rango que ahora tiene 3, se le devuelve la última
   // en vez de una lista vacía: pasa al cambiar el filtro de fechas estando en una página
   // alta, y una pantalla en blanco ahí se lee como "no hay datos".
   const pagina = Math.min(Math.max(Number(req.query.pagina) || 1, 1), paginas)
 
-  const registros = await qPallet.pagina.all(desde, hasta, porPagina, (pagina - 1) * porPagina)
+  const registros = await conSala(qPallet.pagina, sala).all(
+    ...conRango(desde, hasta, sala, porPagina, (pagina - 1) * porPagina),
+  )
 
   // Los totales y el desglose salen del PERÍODO COMPLETO, calculados en la base. Si se
   // sumaran sobre la página, cambiarían al pasar de página y no serían el total de nada.
-  const resumen = await qPallet.resumen.get(desde, hasta)
+  const resumen = await conSala(qPallet.resumen, sala).get(...conRango(desde, hasta, sala))
 
   res.json({
     // `fecha` sigue saliendo para no romper a quien ya la lee; con un rango de varios
@@ -923,10 +989,13 @@ app.get('/api/registros', async (req, res) => {
     total: Number(resumen.vivos),
     litros: Number(resumen.litros),
     sin_litros: Number(resumen.sin_litros ?? 0),
-    por_producto: await qPallet.porProducto.all(desde, hasta),
+    sala,
+    por_producto: await conSala(qPallet.porProducto, sala).all(...conRango(desde, hasta, sala)),
     // Para la tablet: cuántos pallets lleva de cada marca+producto. Reemplaza al cartón
     // que el operario tenía colgado para saber cómo viene.
-    por_marca_producto: await qPallet.porMarcaProducto.all(desde, hasta),
+    por_marca_producto: await conSala(qPallet.porMarcaProducto, sala).all(
+      ...conRango(desde, hasta, sala),
+    ),
     pagina,
     por_pagina: porPagina,
     paginas,
@@ -945,7 +1014,11 @@ app.post('/api/registros/:id/anular', async (req, res) => {
 
 app.get('/api/registros.csv', async (req, res) => {
   const [desde, hasta] = rangoDia(req)
-  const filas = (await qPallet.delDia.all(desde, hasta)).filter((r) => !r.anulado)
+  // Mismo filtro que la pantalla: el CSV se baja de ahi y tiene que traer lo mismo que
+  // se esta viendo. Sin `?sala=` sigue bajando todo.
+  const sala = salaPedida(req)
+  const filas = (await conSala(qPallet.delDia, sala).all(...conRango(desde, hasta, sala)))
+    .filter((r) => !r.anulado)
   const csv = [
     'fecha_hora,operario,marca,producto,envase,litros,origen',
     ...filas.map((r) =>
@@ -3318,7 +3391,7 @@ const SECTORES_COMPARTIBLES = Object.keys(INICIO_PWA).filter(
 const nombrarSectores = (ns) =>
   ns.length < 2 ? (ns[0] ?? '') : `${ns.slice(0, -1).join(', ')} y ${ns.at(-1)}`
 
-function inicioPwa(para, sectores) {
+function inicioPwa(para, sectores, sala) {
   const base = INICIO_PWA[para]
   if (!base || para !== 'planta' || !sectores) return base
 
@@ -3328,8 +3401,15 @@ function inicioPwa(para, sectores) {
     .filter((s) => SECTORES_COMPARTIBLES.includes(s))
   if (!limpios.length) return base
 
+  // La sala va en el start_url por lo mismo que los sectores: si el icono instalado
+  // abriera sin ella, la tablet compartida volveria a contar los pallets de la otra sala
+  // apenas alguien la instala, que es el bug que esto arregla. Se valida contra SALAS
+  // antes de entrar a la URL, por lo mismo que los sectores: lo que viene por query
+  // termina adentro del manifiesto.
+  const enLaSala = SALAS.includes(sala) ? `&sala=${sala}` : ''
+
   return {
-    url: `${base.url}?sectores=${limpios.join(',')}`,
+    url: `${base.url}?sectores=${limpios.join(',')}${enLaSala}`,
     // Dos tablets compartidas se llamarian las dos "Planta", que es justamente el problema
     // que el short_name existe para evitar. Que diga que sectores atiende.
     nombre: nombrarSectores(limpios.map((s) => INICIO_PWA[s].nombre)),
@@ -3337,7 +3417,7 @@ function inicioPwa(para, sectores) {
 }
 
 app.get('/manifest.json', (req, res) => {
-  const sector = inicioPwa(req.query.para, req.query.sectores)
+  const sector = inicioPwa(req.query.para, req.query.sectores, req.query.sala)
   res.type('application/manifest+json').json({
     name: sector ? `Belgrano · ${sector.nombre}` : 'Lácteos Belgrano · Producción',
     // El nombre corto es el que se ve abajo del icono: tiene que decir QUE TABLET es,
