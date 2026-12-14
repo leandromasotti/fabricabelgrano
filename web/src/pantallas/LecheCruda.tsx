@@ -228,7 +228,7 @@ function ElTanque() {
       nota={
         data.medicion
           ? `contando desde la medición del ${fechaDelInstante(data.medicion.fecha_hora)}`
-          : 'sin ninguna medición: la cuenta arranca del primer registro cargado'
+          : 'falta medir el tanque'
       }
       acciones={
         <Boton onClick={() => setAbierto((v) => !v)}>
@@ -236,28 +236,56 @@ function ElTanque() {
         </Boton>
       }
     >
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        <Kpi valor={num(data.litros)} titulo="Litros que quedan" />
-        <Kpi
-          valor={num(data.entro.litros)}
-          titulo="Entró desde entonces"
-          nota={`${num(data.entro.entregas)} entrega${data.entro.entregas === 1 ? '' : 's'}`}
-        />
-        <Kpi valor={num(data.consumio.total)} titulo="Se consumió desde entonces" />
-        <Kpi valor={num(data.hoy.total)} titulo="Se consumió hoy" />
-      </div>
+      {data.litros === null ? (
+        <SinMedir />
+      ) : (
+        <>
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            <Kpi valor={num(data.litros)} titulo="Litros que quedan" />
+            <Kpi
+              valor={num(data.entro.litros)}
+              titulo="Entró desde entonces"
+              nota={`${num(data.entro.entregas)} entrega${data.entro.entregas === 1 ? '' : 's'}`}
+            />
+            <Kpi valor={num(data.consumio.total)} titulo="Se consumió desde entonces" />
+            <Kpi valor={num(data.hoy.total)} titulo="Se consumió hoy" />
+          </div>
 
-      <Cuenta t={data} />
+          <Cuenta t={data} />
+        </>
+      )}
       <Faltantes t={data} />
       {abierto && <Medir alGuardar={() => setAbierto(false)} />}
     </Panel>
   )
 }
 
+/**
+ * Lo que se ve antes de la primera medición.
+ *
+ * No hay saldo porque la cuenta no tiene de dónde arrancar, y un cero sería un dato
+ * inventado. Peor todavía sería mostrar la cuenta igual: descontar meses de producción
+ * contra un tanque vacío da un negativo enorme, y un número así quema la confianza en
+ * el remanente antes de que exista. Así que se dice qué falta hacer.
+ */
+function SinMedir() {
+  return (
+    <div className="rounded-lg border border-borde bg-plano px-4 py-3.5">
+      <p className="text-[13.5px] font-semibold">Todavía nadie midió el tanque</p>
+      <p className="mt-1.5 text-[12.5px] leading-relaxed text-tinta-2">
+        El remanente es un saldo: arranca de una medición y se va corrigiendo con lo que
+        entra y lo que se consume. Hasta que alguien mire el tanque y cargue el número no
+        hay de dónde arrancar. Conviene hacerlo un lunes temprano, antes del primer
+        camión.
+      </p>
+    </div>
+  )
+}
+
 /** El saldo renglón por renglón, con el mismo signo con el que entra en la cuenta. */
 function Cuenta({ t }: { t: Tanque }) {
   const filas: [string, number, string][] = [
-    [t.medicion ? 'Medición del tanque' : 'Punto de partida', t.medicion?.litros ?? 0, ''],
+    ['Medición del tanque', t.medicion?.litros ?? 0, ''],
     [
       'Leche cruda recibida',
       t.entro.litros,
@@ -293,7 +321,7 @@ function Cuenta({ t }: { t: Tanque }) {
         ))}
         <li className="flex items-baseline justify-between border-t-2 border-borde py-1.5 font-semibold">
           <span>Queda en el tanque</span>
-          <span className="cifras tabular-nums">{num(t.litros)} L</span>
+          <span className="cifras tabular-nums">{num(t.litros ?? 0)} L</span>
         </li>
       </ul>
     </div>

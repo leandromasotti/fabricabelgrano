@@ -279,8 +279,10 @@ FALTAN DOS PASOS QUE NO SON DE LA BASE, y hasta que estén el remanente NO SIRVE
      listan cuáles faltan hasta que estén todas.
 
   2. MEDIR EL TANQUE una vez, en /app/leche-cruda -> "Medir el tanque"
-     Sin eso el saldo se calcula desde el primer registro que haya en la base, que no
-     es el tanque real. Conviene hacerlo un lunes temprano, antes del primer camión.
+     Hasta que eso pase NO HAY REMANENTE: el saldo necesita un punto de apoyo y el
+     sistema no inventa uno, así que las dos pantallas dicen "falta medir el tanque"
+     en lugar de un número. Conviene hacerlo un lunes temprano, antes del primer
+     camión.
 
 Después alcanza con volver a medir cada tanto —una vez por semana es razonable— para
 que la cuenta no se despegue. La diferencia contra lo que decía el sistema queda en el

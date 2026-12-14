@@ -147,11 +147,15 @@ function pintarRecepcion(r) {
 //                un remanente al que le falta la receta del cremoso es un número que
 //                todavía no sirve, y eso tiene que verse donde se lo mira.
 function pintarTanque(t) {
-  $('#tanque-litros').textContent = fmt(t.litros)
+  // Sin medición el servidor no manda un número, y acá no se inventa uno. Una raya
+  // y qué falta hacer: cualquier cifra en ese lugar se leería como el remanente.
+  const sinMedir = t.litros === null || t.litros === undefined
+  $('#tanque-litros').textContent = sinMedir ? '—' : fmt(t.litros)
+  $('#sec-tanque').classList.toggle('sin-medir', sinMedir)
 
   const partes = []
-  if (t.medicion) partes.push(`medido el ${diaYMes(t.medicion.fecha_hora)}`)
-  else partes.push('sin medición de tanque')
+  if (sinMedir) partes.push('falta medir el tanque')
+  else partes.push(`medido el ${diaYMes(t.medicion.fecha_hora)}`)
   if (t.hoy?.total) partes.push(`hoy se usaron ${fmt(t.hoy.total)} L`)
   $('#tanque-detalle').textContent = partes.join(' · ')
 

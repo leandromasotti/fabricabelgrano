@@ -479,10 +479,14 @@ export interface ProductoMaestro extends Maestro {
 
 /** Lo que devuelve /api/leche/tanque. Ver server/leche.js para cómo sale el saldo. */
 export interface Tanque {
-  /** El remanente: la última medición, más lo que entró, menos lo que se consumió. */
-  litros: number
+  /**
+   * El remanente: la última medición, más lo que entró, menos lo que se consumió.
+   * `null` mientras nadie haya medido el tanque: ahí no hay saldo, y un cero sería
+   * un dato que no existe. Va junto con `medicion: null` y todo lo demás en cero.
+   */
+  litros: number | null
   medicion: { id: number; fecha_hora: string; litros: number; observacion: string | null } | null
-  desde: string
+  desde: string | null
   entro: { litros: number; entregas: number }
   consumio: {
     total: number

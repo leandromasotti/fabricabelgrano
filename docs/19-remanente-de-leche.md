@@ -114,9 +114,15 @@ El corte es por **`fecha_hora`** y no por cuándo se tecleó. La diferencia impo
 alguien mide el tanque a las 10 y a las 11 carga una tina de ayer, esa leche **ya estaba
 descontada** en lo que se midió. Contarla otra vez sería descontarla dos veces.
 
-Sin ninguna medición cargada, la cuenta arranca del principio de los tiempos con el
-tanque en cero. No es una suposición sobre la fábrica: es lo único honesto que se puede
-decir antes de que alguien lo mida.
+**Sin ninguna medición cargada no hay remanente, y el sistema no contesta un número.**
+Las dos pantallas dicen *"falta medir el tanque"* y la pared muestra una raya.
+
+Arrancar del principio de los tiempos con el tanque vacío era la otra opción, y da un
+negativo enorme: la base trae meses de pallets y de tinas descontando contra una nada.
+La primera vez que esto se instala, la pared diría `QUEDA EN EL TANQUE -196.038 litros`
+—ese es el número real que dio la base de desarrollo— y una cifra así quema la confianza
+en el remanente antes de que exista. Un cero sería igual de malo: cero es un dato, y
+antes de medir no lo hay.
 
 ---
 

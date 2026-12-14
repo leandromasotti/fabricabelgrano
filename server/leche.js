@@ -42,11 +42,6 @@
 // receta y el tablero la muestra. Un remanente con recetas faltantes es un número que
 // todavía no sirve, y tiene que verse que no sirve.
 
-// Sin ninguna medición cargada, la cuenta arranca del principio de los tiempos con el
-// tanque en cero. No es una suposición sobre la fábrica: es lo único honesto que se
-// puede decir antes de que alguien lo mida.
-const DESDE_SIEMPRE = '0001-01-01T00:00:00.000Z'
-
 export function montarLeche(app, db, { ahora, hoyLocal }) {
   const q = {
     ultimaMedicion: db.prepare(`
@@ -139,28 +134,57 @@ export function montarLeche(app, db, { ahora, hoyLocal }) {
   /** El saldo, con de dónde sale cada parte. Lo usan el endpoint y el tablero. */
   async function estadoDelTanque() {
     const medicion = await q.ultimaMedicion.get()
-    const desde = medicion?.fecha_hora ?? DESDE_SIEMPRE
 
-    const [entro, envasado, queseria, yogur, quesosSinReceta, yogursSinReceta] = await Promise.all([
+    // SIN UNA MEDICIoN NO HAY SALDO, y no es lo mismo que un saldo de cero.
+    //
+    // Arrancar del principio de los tiempos con el tanque vacío da un negativo
+    // gigante: la base trae meses de pallets y de tinas que descuentan contra una
+    // nada. La primera vez que esto se instala, la pared diría "QUEDA EN EL TANQUE
+    // -196.038 litros", y un número así quema la confianza en el número antes de
+    // que exista. Fingir un cero sería igual de malo: cero es un dato, y acá no lo
+    // hay.
+    //
+    // Entonces no se contesta un número. Se contesta que falta medir, que es lo
+    // único cierto, y las dos pantallas lo dicen con todas las letras. Lo de hoy
+    // (`consumoDeHoy`) sí se sigue informando: ese no depende de la medición.
+    if (!medicion) {
+      return {
+        litros: null,
+        medicion: null,
+        desde: null,
+        entro: { litros: 0, entregas: 0 },
+        consumio: {
+          total: 0,
+          queseria: { litros: 0, tinas: 0 },
+          lecheria: { litros: 0, pallets: 0 },
+          yogur: { litros: 0, registros: 0 },
+        },
+        faltan: await recetasQueFaltan(),
+      }
+    }
+
+    const desde = medicion.fecha_hora
+
+    const [entro, envasado, queseria, yogur] = await Promise.all([
       q.entro.get(desde),
       q.envasado.get(desde),
       q.queseria.get(desde),
       q.yogur.get(desde),
-      q.quesosSinReceta.all(),
-      q.yogursSinReceta.all(),
     ])
 
     const salida = litros(queseria.litros) + litros(envasado.litros) + litros(yogur.litros)
-    const base = litros(medicion?.litros ?? 0)
 
     return {
       // El número de la pared.
-      litros: base + litros(entro.litros) - salida,
+      litros: litros(medicion.litros) + litros(entro.litros) - salida,
       // Desde cuándo se está contando. Sin esto, el número no se puede auditar: "quedan
       // 12.000 L" no dice nada si no se sabe que arranca de la medición del lunes.
-      medicion: medicion
-        ? { id: medicion.id, fecha_hora: medicion.fecha_hora, litros: litros(medicion.litros), observacion: medicion.observacion }
-        : null,
+      medicion: {
+        id: medicion.id,
+        fecha_hora: medicion.fecha_hora,
+        litros: litros(medicion.litros),
+        observacion: medicion.observacion,
+      },
       desde,
       entro: { litros: litros(entro.litros), entregas: entro.n },
       consumio: {
@@ -172,14 +196,27 @@ export function montarLeche(app, db, { ahora, hoyLocal }) {
       // Todo lo que hace que el número de arriba sea menos confiable de lo que parece.
       // Va junto y explícito: si esto se mirara sólo en una pantalla de configuración,
       // el de la pared leería un número roto sin enterarse.
-      faltan: {
-        quesos: quesosSinReceta.map((r) => r.nombre),
-        yogures: yogursSinReceta.map((r) => r.nombre),
+      faltan: await recetasQueFaltan({
         // Registros ya cargados que no pudieron descontar nada.
-        tinas_sin_receta: Number(queseria.sin_receta ?? 0),
-        yogur_sin_receta: Number(yogur.sin_receta ?? 0),
-        pallets_sin_litros: Number(envasado.sin_litros ?? 0),
-      },
+        tinas: queseria.sin_receta,
+        yogur: yogur.sin_receta,
+        pallets: envasado.sin_litros,
+      }),
+    }
+  }
+
+  /**
+   * Qué recetas faltan cargar. Se contesta siempre, haya medición o no: son ciertas
+   * igual, y sin medición son justamente lo otro que hay que ir a hacer.
+   */
+  async function recetasQueFaltan(yaCargados = {}) {
+    const [quesos, yogures] = await Promise.all([q.quesosSinReceta.all(), q.yogursSinReceta.all()])
+    return {
+      quesos: quesos.map((r) => r.nombre),
+      yogures: yogures.map((r) => r.nombre),
+      tinas_sin_receta: Number(yaCargados.tinas ?? 0),
+      yogur_sin_receta: Number(yaCargados.yogur ?? 0),
+      pallets_sin_litros: Number(yaCargados.pallets ?? 0),
     }
   }
 
