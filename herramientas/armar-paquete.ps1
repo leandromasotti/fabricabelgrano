@@ -22,8 +22,14 @@
   algo que no corresponde.
 #>
 
+# El nombre lleva fecha y hora: cada paquete es uno distinto y no pisa a los anteriores.
+# Importa por dos motivos. Uno, poder volver al paquete de la semana pasada cuando algo
+# sale mal. Y dos, que la carpeta que sale del zip NUNCA se llame igual que la que está
+# instalada en la planta: 3-ACTUALIZAR.cmd se planta si el paquete y la instalación son
+# la misma carpeta, y con un nombre fijo eso era fácil de provocar sin querer.
 param(
-  [string]$Destino = (Join-Path ([Environment]::GetFolderPath('Desktop')) 'FabricaBelgrano-planta'),
+  [string]$Destino = (Join-Path ([Environment]::GetFolderPath('Desktop')) (
+    'FabricaBelgrano-planta-' + (Get-Date -Format 'yyyy-MM-dd-HHmm'))), 
   [switch]$SinZip
 )
 
@@ -199,6 +205,7 @@ try {
     }
     $tamZip = [Math]::Round((Get-Item $zip).Length / 1MB, 1)
     Ok "$zip  ($tamZip MB)  <- esto es lo que va al Drive"
+    Write-Host '         los paquetes anteriores quedan donde estaban: este no pisa ninguno' -ForegroundColor DarkGray
   }
 
   Write-Host ''
