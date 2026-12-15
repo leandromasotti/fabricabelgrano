@@ -17,6 +17,9 @@ tablets de planta se conectan por la red interna, sin depender de internet.
   No hagas los pasos 1 y 2: son para una computadora donde no hay nada todavía.
   El paso 3 está explicado abajo de todo.
 
+  (Hay un paso 4 que no instala nada y sirve para otra cosa. Hacelo sólo si te
+  lo pido; está explicado al final.)
+
   Si es una computadora NUEVA, seguí leyendo: son dos pasos, numerados, en orden.
 
 
@@ -150,6 +153,30 @@ producción.
 AL TERMINAR te deja un último cartel en pantalla con un paso que NO es de esta
 computadora: cambiar la dirección de una tablet. Leelo antes de cerrar la
 ventana, o sacale una foto.
+
+
+------------------------------------------------------------------------------
+  PASO 4 - PROBAR LA CONEXIÓN (te lo voy a pedir yo, una sola vez)
+------------------------------------------------------------------------------
+
+Doble clic en:        4-PROBAR-CONEXION.cmd
+
+NO INSTALA NADA Y NO CAMBIA NADA, igual que el paso 1. Se puede hacer en
+cualquier momento, incluso en el medio de la producción: no corta el sistema ni
+molesta a las tablets.
+
+Estamos viendo de poder mirar los informes desde afuera de la fábrica, por
+ejemplo desde un celular. Para eso la computadora de la planta le tiene que
+mandar una copia de los datos a la página web una vez por hora.
+
+Esto prueba si esta computadora puede llegar hasta ahí. Son unos segundos y
+deja el resultado en un archivo llamado CONEXION.txt, acá al lado.
+
+    >>> Mandame el CONEXION.txt y listo. <<<
+
+Al final te va a decir en castellano si salió bien o no. Si dice que algo está
+bloqueado NO es un problema tuyo ni rompiste nada: es una configuración de la
+red de la fábrica, y yo me encargo desde acá.
 
 
 ------------------------------------------------------------------------------

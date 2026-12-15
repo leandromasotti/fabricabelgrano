@@ -88,10 +88,11 @@ try {
   # Lo que Alexis tiene que ver al abrir la carpeta va ARRIBA DE TODO, no adentro de
   # instalar\. Alguien que no programa abre el zip y hace doble clic en lo primero que
   # entiende; si los tres archivos están dos carpetas adentro, no los encuentra.
-  foreach ($suyo in @('LEEME.txt', '1-REVISAR.cmd', '2-INSTALAR.cmd', '3-ACTUALIZAR.cmd')) {
+  foreach ($suyo in @('LEEME.txt', '1-REVISAR.cmd', '2-INSTALAR.cmd', '3-ACTUALIZAR.cmd',
+                      '4-PROBAR-CONEXION.cmd')) {
     Move-Item (Join-Path $Destino "instalar\$suyo") (Join-Path $Destino $suyo) -Force
   }
-  Ok 'LEEME.txt y los tres .cmd quedaron en la raíz'
+  Ok 'LEEME.txt y los cuatro .cmd quedaron en la raíz'
 
   # ---------------------------------------------------------------- 3. lo que no se versiona
   Paso 'agregando lo que el sistema necesita y no está en git'
