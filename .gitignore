@@ -40,5 +40,7 @@ id_rsa*
 # Versionarlo significaria que el servidor de la fabrica busque un node que no tiene.
 instalar/entorno.ps1
 
-# Lo deja 1-REVISAR.cmd en la maquina de la fabrica: el diagnostico de ESE servidor.
+# Los dejan 1-REVISAR.cmd y 4-PROBAR-CONEXION.cmd en la maquina de la fabrica: el
+# diagnostico de ESE servidor y el de SU salida a internet. Son resultados, no codigo.
 instalar/REVISION.txt
+instalar/CONEXION.txt
