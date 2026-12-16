@@ -534,6 +534,15 @@ agregarColumna('productos', 'presentacion', "TEXT NOT NULL DEFAULT 'bin'")
 // OJO con el nombre: `envases.litros_por_unidad` es otra cosa (cuanto producto entra
 // en un envase). Esto es leche cruda que se CONSUME, por eso dice `litros_leche_`.
 agregarColumna('productos', 'litros_leche_por_unidad', 'REAL')
+// Litros de leche CRUDA por litro de producto envasado. Un litro de cruda no da un
+// litro de sachet, y cuanto se pierde cambia por producto: en la descremada parte se
+// va como crema. El CHECK >= 1 es fisico —de un litro de cruda no sale mas de un
+// litro— y ataja el error de cargar 0,95 pensando en "95% de rendimiento".
+agregarColumna(
+  'productos',
+  'litros_crudos_por_litro',
+  'REAL CHECK (litros_crudos_por_litro >= 1 AND litros_crudos_por_litro <= 3)',
+)
 agregarColumna('productos', 'unidades_por_bulto', 'INTEGER')
 agregarColumna('productos', 'marca_id', 'INTEGER REFERENCES marcas(id)')
 

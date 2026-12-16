@@ -159,8 +159,11 @@ function pintarTanque(t) {
   if (t.hoy?.total) partes.push(`hoy se usaron ${fmt(t.hoy.total)} L`)
   $('#tanque-detalle').textContent = partes.join(' · ')
 
+  // Las tres familias van juntas en un solo aviso. Al que mira la pared no le cambia
+  // nada si lo que falta es una receta de queso o el factor de la leche: lo que tiene
+  // que entender es que a ese número le falta algo para ser cierto.
   const f = t.faltan ?? {}
-  const falta = [...(f.quesos ?? []), ...(f.yogures ?? [])]
+  const falta = [...(f.quesos ?? []), ...(f.yogures ?? []), ...(f.leches ?? [])]
   const aviso = $('#tanque-faltan')
   aviso.hidden = falta.length === 0
   if (falta.length) {

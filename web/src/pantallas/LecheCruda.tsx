@@ -347,6 +347,21 @@ function Faltantes({ t }: { t: Tanque }) {
       `Yogures sin receta: ${t.faltan.yogures.join(', ')}. Se carga en Maestros → Productos.`,
     )
   }
+  // La receta de la leche se nombra distinto que las otras dos a propósito. "Sin
+  // receta" no dice nada acá: el pallet YA trae sus litros y quien lo lee da por
+  // sentado que con eso alcanza. Lo que falta es el factor que convierte esos litros
+  // envasados en litros de tanque, y hay que decirlo con esas palabras.
+  if (t.faltan.leches.length) {
+    avisos.push(
+      `Leches sin su factor de leche cruda: ${t.faltan.leches.join(', ')}. ` +
+        'Hasta que se cargue, sus pallets no descuentan nada. Se carga en Maestros → Productos.',
+    )
+  }
+  if (t.faltan.pallets_sin_receta) {
+    avisos.push(
+      `${num(t.faltan.pallets_sin_receta)} pallets ya cargados no descontaron leche: su producto todavía no tiene el factor.`,
+    )
+  }
   if (t.faltan.pallets_sin_litros) {
     avisos.push(
       `${num(t.faltan.pallets_sin_litros)} pallets sin litros: son de un formato cuya equivalencia todavía no se cargó en Envases.`,

@@ -94,6 +94,15 @@ CREATE TABLE productos (
   -- queso. No confundir con `envases.litros_por_unidad`, que es cuanto producto entra
   -- en un envase: esto es materia prima que sale del tanque.
   litros_leche_por_unidad NUMERIC(10,3) CHECK (litros_leche_por_unidad > 0),
+  -- Solo para leche: litros de leche CRUDA que hace falta para envasar un litro de
+  -- producto. Un litro de cruda no da un litro de sachet —se pierde en las canerias,
+  -- en el arranque y la parada, en el descarte de las primeras unidades— y en la
+  -- descremada ademas se va la crema, asi que el numero cambia por producto.
+  --
+  -- El piso de 1 es fisico: de un litro de cruda no sale mas de un litro envasado. Y
+  -- ataja el error mas probable, que es cargar 0,95 pensando en "95% de rendimiento".
+  litros_crudos_por_litro NUMERIC(6,3)
+    CHECK (litros_crudos_por_litro >= 1 AND litros_crudos_por_litro <= 3),
   UNIQUE (nombre, familia)
 );
 

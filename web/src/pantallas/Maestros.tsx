@@ -784,12 +784,34 @@ const aNumero = (t: string) => (t.trim() === '' ? null : Number(t))
  */
 const DECIMALES_POR_TINA = 2
 const DECIMALES_POR_UNIDAD = 3
-const recetaValida = (t: string, decimales = DECIMALES_POR_TINA) => {
+
+/**
+ * El factor de la leche —litros de cruda por litro envasado— tiene PISO y TECHO, al
+ * revés que las otras dos recetas, donde cualquier número mayor que cero es posible.
+ *
+ * El piso es el que importa, y es físico: de un litro de leche cruda no puede salir
+ * más de un litro envasado. Así que un 0,95 no es una receta chica, es un RENDIMIENTO
+ * CARGADO AL REVÉS —"de la entera sacamos el 95%"— que es como se habla en planta.
+ * Marcarlo en rojo mientras se escribe evita tener que mandarlo al servidor para
+ * enterarse de que el número estaba dado vuelta.
+ */
+const DECIMALES_POR_LITRO = 3
+const PISO_FACTOR = 1
+const TECHO_FACTOR = 3
+
+const recetaValida = (
+  t: string,
+  decimales = DECIMALES_POR_TINA,
+  piso = 0,
+  techo = Infinity,
+) => {
   if (t.trim() === '') return true
   const n = Number(t)
   if (!Number.isFinite(n) || n <= 0) return false
+  if (n > techo) return false
   const paso = 10 ** decimales
-  return Math.round(n * paso) / paso > 0
+  const redondeado = Math.round(n * paso) / paso
+  return redondeado >= (piso || 1 / paso)
 }
 
 const PASTAS = [
@@ -838,6 +860,8 @@ function Receta({
   unidad = 'L por tina',
   paso = '1',
   decimales = DECIMALES_POR_TINA,
+  piso = 0,
+  techo = Infinity,
 }: {
   valor: string
   alCambiar: (v: string) => void
@@ -845,9 +869,11 @@ function Receta({
   unidad?: string
   paso?: string
   decimales?: number
+  piso?: number
+  techo?: number
 }) {
   const falta = valor.trim() === ''
-  const mal = !recetaValida(valor, decimales)
+  const mal = !recetaValida(valor, decimales, piso, techo)
   return (
     <span className="flex items-center gap-1.5">
       <input
@@ -1119,7 +1145,9 @@ function FamiliaProductos({
   const [presentacion, setPresentacion] = useState('bin')
   const [marca, setMarca] = useState('')
   const [litros, setLitros] = useState('')
+  const [factor, setFactor] = useState('')
   const esYogur = familia.clave === 'yogur'
+  const esLeche = familia.clave === 'leche'
 
   return (
     <section>
@@ -1147,7 +1175,11 @@ function FamiliaProductos({
       <Alta
         titulo={`Agregar producto de ${familia.nombre.toLowerCase()}`}
         crear={crear}
-        puedeCrear={nombre.trim().length > 0 && recetaValida(litros, DECIMALES_POR_UNIDAD)}
+        puedeCrear={
+          nombre.trim().length > 0 &&
+          recetaValida(litros, DECIMALES_POR_UNIDAD) &&
+          recetaValida(factor, DECIMALES_POR_LITRO, PISO_FACTOR, TECHO_FACTOR)
+        }
         alCrear={() =>
           crear.mutate(
             {
@@ -1158,6 +1190,7 @@ function FamiliaProductos({
                 presentacion,
                 marca_id: marca === '' ? null : Number(marca),
                 ...(esYogur ? { litros_leche_por_unidad: aNumero(litros) } : {}),
+                ...(esLeche ? { litros_crudos_por_litro: aNumero(factor) } : {}),
               },
             },
             {
@@ -1166,6 +1199,7 @@ function FamiliaProductos({
                 setPresentacion('bin')
                 setMarca('')
                 setLitros('')
+                setFactor('')
               },
             },
           )
@@ -1196,9 +1230,9 @@ function FamiliaProductos({
           actual={undefined}
           etiqueta="Marca del producto nuevo"
         />
-        {/* La receta es sólo del yogur. La leche envasada ya descuenta por los litros
-            del pallet, que son los mismos litros: una receta acá los contaría dos
-            veces y el remanente quedaría más bajo que la realidad. */}
+        {/* Cada familia descuenta la leche a su manera: el yogur por unidad producida
+            y la leche por litro envasado. Las dos son recetas y ninguna sale del
+            registro. */}
         {esYogur && (
           <Receta
             valor={litros}
@@ -1207,6 +1241,18 @@ function FamiliaProductos({
             unidad="L de leche por unidad"
             paso="0.001"
             decimales={DECIMALES_POR_UNIDAD}
+          />
+        )}
+        {esLeche && (
+          <Receta
+            valor={factor}
+            alCambiar={setFactor}
+            etiqueta="Litros de leche cruda por litro envasado del producto nuevo"
+            unidad="L de cruda por L envasado"
+            paso="0.001"
+            decimales={DECIMALES_POR_LITRO}
+            piso={PISO_FACTOR}
+            techo={TECHO_FACTOR}
           />
         )}
       </Alta>
@@ -1265,16 +1311,20 @@ function FilaProducto({
   const [presentacion, setPresentacion] = useState(p.presentacion)
   const [marca, setMarca] = useState(p.marca_id === null ? '' : String(p.marca_id))
   const [litros, setLitros] = useState(aTexto(p.litros_leche_por_unidad))
+  const [factor, setFactor] = useState(aTexto(p.litros_crudos_por_litro))
   const esYogur = p.familia === 'yogur'
+  const esLeche = p.familia === 'leche'
   const marcaGuardada = p.marca_id === null ? '' : String(p.marca_id)
 
   const cambio =
     (nombre.trim() !== p.nombre ||
       presentacion !== p.presentacion ||
       marca !== marcaGuardada ||
-      (esYogur && litros !== aTexto(p.litros_leche_por_unidad))) &&
+      (esYogur && litros !== aTexto(p.litros_leche_por_unidad)) ||
+      (esLeche && factor !== aTexto(p.litros_crudos_por_litro))) &&
     nombre.trim().length > 0 &&
-    recetaValida(litros, DECIMALES_POR_UNIDAD)
+    recetaValida(litros, DECIMALES_POR_UNIDAD) &&
+    recetaValida(factor, DECIMALES_POR_LITRO, PISO_FACTOR, TECHO_FACTOR)
 
   return (
     <Fila
@@ -1295,6 +1345,7 @@ function FilaProducto({
               presentacion,
               marca_id: marca === '' ? null : Number(marca),
               ...(esYogur ? { litros_leche_por_unidad: aNumero(litros) } : {}),
+              ...(esLeche ? { litros_crudos_por_litro: aNumero(factor) } : {}),
             },
           },
           { onSuccess: () => avisar('guardado') },
@@ -1318,6 +1369,18 @@ function FilaProducto({
           unidad="L de leche por unidad"
           paso="0.001"
           decimales={DECIMALES_POR_UNIDAD}
+        />
+      )}
+      {esLeche && (
+        <Receta
+          valor={factor}
+          alCambiar={setFactor}
+          etiqueta={`Litros de leche cruda por litro envasado de ${p.nombre}`}
+          unidad="L de cruda por L envasado"
+          paso="0.001"
+          decimales={DECIMALES_POR_LITRO}
+          piso={PISO_FACTOR}
+          techo={TECHO_FACTOR}
         />
       )}
       <ElegirMarca

@@ -60,15 +60,59 @@ una receta que falta cargar.
 | | De dónde sale | Hace falta cargar algo |
 |---|---|---|
 | **Quesería** | `tipos_queso.litros_leche_por_tina` × tinas | sí, la receta de cada queso |
-| **Lechería** | `registros_pallet.litros`, que ya estaban | no |
+| **Lechería** | `registros_pallet.litros` × `productos.litros_crudos_por_litro` | sí, el factor de cada leche |
 | **Yogur** | `productos.litros_leche_por_unidad` × unidades | sí, la receta de cada yogur |
 
 Son los tres lugares donde la leche sale del tanque para convertirse en algo. **Si
 faltara uno, el remanente quedaría alto** —diría que hay leche que no hay— y sobre ese
 número se deciden compras.
 
-La leche envasada no lleva receta porque **ya tiene sus litros**: un pallet de 12 × 1 L
-son 840 L que salieron del tanque. Ponerle además una receta los contaría dos veces.
+### Un litro de leche cruda no es un litro de sachet
+
+Durante las primeras versiones, lechería descontaba **los litros del pallet y nada más**.
+El razonamiento parecía sólido y está escrito en los comentarios de la época: *"la leche
+envasada ya tiene sus litros, ponerle una receta los contaría dos veces"*.
+
+Era falso, y lo levantó Leandro el 15/12/2026:
+
+> *"Un litro de leche que entra en leche cruda no es el litro de leche que sale en
+> sachet, hay una diferencia y eso se define por una fórmula, que quizás podría variar
+> entre leche entera, pasteurizada y descremada."*
+
+Los litros de un pallet son litros de **producto envasado** —`envases.litros_por_pallet`
+es bultos × unidades × litros por unidad— y entre el tanque y el sachet se pierde: en las
+cañerías, en el arranque y la parada de la línea, en el descarte de las primeras
+unidades.
+
+El error iba **siempre para el mismo lado**: el remanente quedaba alto. Y como es un
+porcentaje, no se nota en un día. Se nota a fin de mes, cuando el tanque medido no
+coincide con el calculado y no hay forma de saber cuál de los dos está mal.
+
+**Por qué el factor va por litro envasado y no por unidad.** El sachet de un litro, el de
+medio y la botella son tres formatos del mismo producto, y el operario los elige pallet
+por pallet. Un factor por litro vale para los tres. Uno por unidad habría que cargarlo
+para cada combinación de producto y envase, y volver a cargarlo el día que aparezca un
+formato nuevo.
+
+**Por qué va por producto y no por familia.** En la entera lo que falta se perdió. En la
+descremada **no se perdió: se fue como crema**, así que su factor es bastante más alto
+sin que el proceso sea peor. Largavida, si es UHT, tiene lo suyo.
+
+> **Ojo para el día que se registre la crema como producto.** Esos litros de leche cruda
+> ya se descontaron acá, dentro del factor de la descremada. Contarlos otra vez
+> descontaría la misma leche dos veces. Hoy no pasa —los productos de leche son Entera,
+> Descremada y Largavida— pero queda dicho antes de que el número no cierre.
+
+**El piso de 1 no es un capricho.** De un litro de leche cruda no sale más de un litro
+envasado, así que el `CHECK` arranca en 1 en vez de en "mayor que cero". Ese piso existe
+para atajar el error más probable de todos: cargar **0,95 pensando en "95% de
+rendimiento"**, que es como se habla en planta. El número que va en el campo es el
+recíproco, 1,053. El ABM lo marca en rojo mientras se escribe y la base lo rechaza.
+
+**De dónde salen los números.** Los tiene que decir planta, al menos para arrancar. Pero
+se pueden *medir*: con el tanque medido unas semanas, la diferencia entre lo medido y lo
+calculado **es** la pérdida de proceso. Conviene empezar con lo que diga planta y
+corregirlo con eso.
 
 ---
 
@@ -100,20 +144,32 @@ esa producción no descuenta
 Un remanente al que le falta la receta del cremoso es un número que todavía no sirve, y
 eso tiene que verse **donde se lo lee**, no en una pantalla de configuración.
 
+Las tres familias van en el mismo aviso. Al que mira la pared no le cambia nada si lo que
+falta es la receta de un queso o el factor de la leche: lo que tiene que entender es que a
+ese número le falta algo para ser cierto. En la pantalla de leche cruda sí se separan,
+porque ahí lo que importa es **qué hay que ir a hacer** —y los pallets ya cargados que no
+descontaron se cuentan aparte, porque ese número vuelve a su lugar solo en cuanto se
+cargue el factor.
+
 ---
 
 ## El vacío significa algo distinto en cada campo
 
-Son dos campos de litros y el vacío se lee al revés en cada uno. No es un descuido:
+Son campos de números y el vacío se lee distinto en cada uno. No es un descuido:
 
-| | vacío significa | se guarda |
-|---|---|---|
-| **receta** | "todavía no se sabe" | `NULL`, y el queso aparece entre los que faltan |
-| **medición de tanque** | nada — se rechaza | el cero SÍ se acepta, pero escrito a propósito |
+| | vacío significa | mínimo | se guarda |
+|---|---|---|---|
+| **receta de queso o yogur** | "todavía no se sabe" | lo más chico que no redondee a cero | `NULL`, y aparece entre los que faltan |
+| **factor de leche** | "todavía no se sabe" | **1**, por física | `NULL`, y sus pallets no descuentan |
+| **medición de tanque** | nada — se rechaza | 0, que es un valor legítimo | el cero se acepta, pero escrito a propósito |
 
 La medición es el punto de apoyo de toda la cuenta, y el cero es un valor legítimo (un
 tanque vacío un lunes a la mañana). Por eso no puede aceptarse un formulario en blanco:
 una vez guardado no hay forma de distinguir *"no puse nada"* de *"no hay leche"*.
+
+El factor de la leche es el único con **piso y techo** en vez de sólo "mayor que cero", y
+por eso rechaza el `0,95` del rendimiento dado vuelta. Las otras dos recetas no pueden
+tener un piso así: media décima de litro por tina es raro, pero no imposible.
 
 ## La cuenta, entera
 
@@ -121,7 +177,7 @@ una vez guardado no hay forma de distinguir *"no puse nada"* de *"no hay leche"*
             última medición del tanque
           + leche cruda recibida desde entonces
           − quesería  (tinas × receta)
-          − lechería  (litros de los pallets)
+          − lechería  (litros envasados × factor de leche cruda)
           − yogur     (unidades × receta)
           ─────────────────────────────────────
           = queda en el tanque

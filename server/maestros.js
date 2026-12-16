@@ -56,17 +56,22 @@ const texto = (v) => (typeof v === 'string' ? v.trim() : '')
  *     faltan, pero cada tina descuenta cero. El remanente queda alto y nadie avisa,
  *     que es exactamente lo que todo este módulo trata de evitar.
  */
-function receta(valor, actual, { tope, decimales }) {
+function receta(valor, actual, { tope, decimales, piso = 0, que = 'los litros de leche', siEsMenor }) {
   if (valor === undefined) return { valor: actual ?? null }
   if (valor === null || valor === '') return { valor: null }
   const n = Number(valor)
-  if (!Number.isFinite(n) || n <= 0) return { error: 'los litros de leche tienen que ser un número mayor que cero, o vacío si todavía no se sabe' }
-  if (n > tope) return { error: `los litros de leche no pueden pasar de ${tope}` }
+  if (!Number.isFinite(n) || n <= 0) return { error: `${que} tienen que ser un número mayor que cero, o vacío si todavía no se sabe` }
+  if (n > tope) return { error: `${que} no pueden pasar de ${tope}` }
 
   const paso = 10 ** decimales
   const redondeado = Math.round(n * paso) / paso
-  if (redondeado <= 0) {
-    return { error: `los litros de leche no pueden ser menos de ${1 / paso}, o vacío si todavía no se sabe` }
+
+  // Sin `piso` el mínimo es lo más chico que la columna puede guardar sin volverse cero,
+  // que es la regla de las dos recetas de consumo. El factor de la leche pide uno más
+  // alto y por un motivo físico, explicado donde se usa.
+  const minimo = piso || 1 / paso
+  if (redondeado < minimo) {
+    return { error: siEsMenor ?? `${que} no pueden ser menos de ${minimo}, o vacío si todavía no se sabe` }
   }
   return { valor: redondeado }
 }
@@ -316,7 +321,7 @@ export const MAESTROS = {
     listar: `
       SELECT p.id, p.nombre, p.familia, p.presentacion, p.marca_id, p.activo, p.orden,
              p.unidades_por_bin, p.kilos_por_unidad, p.datos_provisorios,
-             p.litros_leche_por_unidad,
+             p.litros_leche_por_unidad, p.litros_crudos_por_litro,
              (SELECT COUNT(*) FROM registros_pallet x WHERE x.producto_id = p.id AND x.anulado = 0)
            + (SELECT COUNT(*) FROM registros_yogur  x WHERE x.producto_id = p.id AND x.anulado = 0)
              AS usos
@@ -353,20 +358,60 @@ export const MAESTROS = {
         return { error: 'marca inválida' }
       }
 
-      // La receta del yogur: leche cruda por unidad producida. Sólo tiene sentido en
-      // yogur —la leche envasada ya descuenta por los litros del pallet, que son los
-      // mismos litros— así que en la familia leche se fuerza el nulo en vez de guardar
-      // un número que descontaría la leche dos veces.
+      // La receta del yogur: leche cruda por unidad producida.
       const litros =
         familia === 'yogur'
           ? receta(cuerpo?.litros_leche_por_unidad, actual?.litros_leche_por_unidad, { tope: 1000, decimales: 3 })
           : { valor: null }
       if (litros.error) return { error: litros.error }
 
+      /*
+        La receta de la leche, que es la tercera y la que más cuesta explicar.
+
+        UN LITRO DE LECHE CRUDA NO ES UN LITRO DE SACHET. Hasta acá el sistema daba por
+        hecho que sí: descontaba del tanque los litros del pallet, que son litros de
+        producto YA ENVASADO. Entre el tanque y el sachet se pierde en las cañerías, en
+        el arranque y la parada, en el descarte de las primeras unidades. El error iba
+        siempre para el mismo lado —el remanente quedaba ALTO— y como es un porcentaje
+        no se nota en un día: se nota a fin de mes, cuando el tanque medido no coincide
+        con el calculado y no hay forma de saber cuál de los dos está mal.
+
+        VA POR LITRO ENVASADO Y NO POR UNIDAD, que es la decisión que importa. El sachet
+        de un litro, el de medio y la botella son tres formatos del mismo producto y el
+        operario los elige pallet por pallet. Un factor por litro vale para los tres; uno
+        por unidad habría que cargarlo para cada combinación de producto y envase, y
+        volver a cargarlo el día que aparezca un formato nuevo.
+
+        VA POR PRODUCTO Y NO POR FAMILIA porque los procesos no se parecen. En la entera
+        lo que falta se perdió. En la descremada NO se perdió: se fue como crema, y por
+        eso su factor es bastante más alto sin que el proceso sea peor. (El día que la
+        crema se registre como producto propio, ojo: esos litros de cruda ya se
+        descontaron acá, y contarlos de nuevo descuenta la misma leche dos veces.)
+
+        EL PISO ES 1 Y NO ES UN CAPRICHO. De un litro de leche cruda no puede salir más
+        de un litro envasado. Ese piso existe para atrapar el error más probable de
+        todos: cargar 0,95 pensando en "95% de rendimiento", que es como se habla en
+        planta. El número que va acá es el recíproco, 1,05.
+      */
+      const crudos =
+        familia === 'leche'
+          ? receta(cuerpo?.litros_crudos_por_litro, actual?.litros_crudos_por_litro, {
+              tope: 3,
+              decimales: 3,
+              piso: 1,
+              que: 'el factor',
+              siEsMenor:
+                'el factor no puede ser menor que 1: de un litro de leche cruda no sale más de un litro envasado. ' +
+                'Si estás pensando en el rendimiento (por ejemplo 95%), acá va el número al revés: 1,053',
+            })
+          : { valor: null }
+      if (crudos.error) return { error: crudos.error }
+
       return {
         valores: {
           nombre, familia, presentacion, marca_id,
           litros_leche_por_unidad: litros.valor,
+          litros_crudos_por_litro: crudos.valor,
         },
       }
     },
@@ -377,16 +422,19 @@ export const MAESTROS = {
     duplicado: 'SELECT id FROM productos WHERE nombre = @nombre AND familia = @familia',
     insertar: `
       INSERT INTO productos
-        (nombre, familia, presentacion, marca_id, litros_leche_por_unidad, activo, orden)
+        (nombre, familia, presentacion, marca_id, litros_leche_por_unidad,
+         litros_crudos_por_litro, activo, orden)
       VALUES
-        (@nombre, @familia, @presentacion, @marca_id, @litros_leche_por_unidad, true, @orden)
+        (@nombre, @familia, @presentacion, @marca_id, @litros_leche_por_unidad,
+         @litros_crudos_por_litro, true, @orden)
     `,
     // Sin `familia`: que no esté en el UPDATE es lo que hace que la regla de arriba no
     // dependa de que nadie se olvide.
     actualizar: `
       UPDATE productos
          SET nombre = @nombre, presentacion = @presentacion, marca_id = @marca_id,
-             litros_leche_por_unidad = @litros_leche_por_unidad
+             litros_leche_por_unidad = @litros_leche_por_unidad,
+             litros_crudos_por_litro = @litros_crudos_por_litro
        WHERE id = @id
     `,
     maxOrden: 'SELECT COALESCE(MAX(orden), 0) AS n FROM productos WHERE familia = @familia',

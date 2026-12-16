@@ -470,11 +470,15 @@ export interface ProductoMaestro extends Maestro {
   unidades_por_bin: number | null
   kilos_por_unidad: number | null
   datos_provisorios: BoolApi
-  /**
-   * Sólo yogur: litros de leche cruda por unidad producida. `null` = no se sabe.
-   * En leche queda siempre en nulo —esa ya descuenta por los litros del pallet.
-   */
+  /** Sólo yogur: litros de leche cruda por unidad producida. `null` = no se sabe. */
   litros_leche_por_unidad: number | null
+  /**
+   * Sólo leche: litros de leche CRUDA que hacen falta para envasar un litro de
+   * producto. `null` = no se sabe, y entonces los pallets de ese producto no
+   * descuentan nada. Va entre 1 y 3: de un litro de cruda no sale más de un litro
+   * envasado, y ese piso ataja el 0,95 de quien piensa en "95% de rendimiento".
+   */
+  litros_crudos_por_litro: number | null
 }
 
 /** Lo que devuelve /api/leche/tanque. Ver server/leche.js para cómo sale el saldo. */
@@ -498,9 +502,14 @@ export interface Tanque {
   faltan: {
     quesos: string[]
     yogures: string[]
+    /** Productos de leche sin su factor de litros crudos por litro envasado. */
+    leches: string[]
     tinas_sin_receta: number
     yogur_sin_receta: number
+    /** Pallets cuyo ENVASE todavía no tiene cargada su equivalencia en litros. */
     pallets_sin_litros: number
+    /** Pallets con litros, pero de un producto sin factor: no descontaron nada. */
+    pallets_sin_receta: number
   }
   hoy: { queseria: number; lecheria: number; yogur: number; total: number }
 }

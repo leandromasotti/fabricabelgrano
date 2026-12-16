@@ -28,8 +28,14 @@
 // QUÉ DESCUENTA, Y POR QUÉ ESTOS TRES
 //
 //   - las tinas de quesería, por receta (`tipos_queso.litros_leche_por_tina`)
-//   - los pallets de lechería, por sus litros, que ya están cargados en cada registro
+//   - los pallets de lechería, por receta (`productos.litros_crudos_por_litro`)
 //   - el yogur, por receta (`productos.litros_leche_por_unidad`)
+//
+// Las tres son recetas y ninguna se deduce del registro. La de lechería es la que más
+// cuesta ver: un pallet trae sus litros, pero son litros de producto YA ENVASADO, y un
+// litro de leche cruda no da un litro de sachet. Se pierde en las cañerías, en el
+// arranque y la parada, en el descarte de las primeras unidades; y en la descremada lo
+// que falta ni se perdió, se fue como crema. Por eso el factor va por producto.
 //
 // Son los tres lugares donde la leche sale del tanque para convertirse en algo. Si
 // faltara uno, el remanente quedaría ALTO —diría que hay leche que no hay— y sobre ese
@@ -72,13 +78,21 @@ export function montarLeche(app, db, { ahora, hoyLocal }) {
         FROM recepciones
        WHERE anulado = 0 AND fecha_hora > ?
     `),
-    // Los pallets ya traen sus litros. Los que están en nulo son los de un formato cuya
-    // equivalencia todavía no se cargó: se cuentan aparte para poder decirlo.
+    // Un pallet necesita DOS números para descontar, y le puede faltar cualquiera de
+    // los dos: sus litros envasados (que salen del formato del envase) y el factor de
+    // su producto. Se cuentan por separado porque lo que hay que ir a hacer es
+    // distinto: completar la equivalencia del envase, o cargar la receta de la leche.
+    // El pallet al que le faltan los dos cae en `sin_litros`, que es el primero que
+    // hay que resolver.
     envasado: db.prepare(`
-      SELECT COALESCE(SUM(litros), 0) AS litros, COUNT(*) AS n,
-             SUM(CASE WHEN litros IS NULL THEN 1 ELSE 0 END) AS sin_litros
-        FROM registros_pallet
-       WHERE anulado = 0 AND fecha_hora > ?
+      SELECT COALESCE(SUM(r.litros * p.litros_crudos_por_litro), 0) AS litros,
+             COUNT(*) AS n,
+             SUM(CASE WHEN r.litros IS NULL THEN 1 ELSE 0 END) AS sin_litros,
+             SUM(CASE WHEN r.litros IS NOT NULL AND p.litros_crudos_por_litro IS NULL
+                      THEN 1 ELSE 0 END) AS sin_receta
+        FROM registros_pallet r
+        JOIN productos p ON p.id = r.producto_id
+       WHERE r.anulado = 0 AND r.fecha_hora > ?
     `),
     queseria: db.prepare(`
       SELECT COALESCE(SUM(q.litros_leche_por_tina), 0) AS litros,
@@ -109,6 +123,11 @@ export function montarLeche(app, db, { ahora, hoyLocal }) {
        WHERE activo = 1 AND familia = 'yogur' AND litros_leche_por_unidad IS NULL
        ORDER BY orden, nombre
     `),
+    lechesSinReceta: db.prepare(`
+      SELECT nombre FROM productos
+       WHERE activo = 1 AND familia = 'leche' AND litros_crudos_por_litro IS NULL
+       ORDER BY orden, nombre
+    `),
 
     // Lo del día, para el tablero: cuánto se consumió desde las 00:00 de hoy. Es otra
     // pregunta que el saldo y por eso es otra consulta —"cuánto queda" y "cuánto se usó
@@ -118,9 +137,9 @@ export function montarLeche(app, db, { ahora, hoyLocal }) {
         (SELECT COALESCE(SUM(q.litros_leche_por_tina), 0)
            FROM tinas t JOIN tipos_queso q ON q.id = t.tipo_queso_id
           WHERE t.anulado = 0 AND date(t.fecha_hora, 'localtime') = ?) AS queseria,
-        (SELECT COALESCE(SUM(litros), 0)
-           FROM registros_pallet
-          WHERE anulado = 0 AND date(fecha_hora, 'localtime') = ?) AS lecheria,
+        (SELECT COALESCE(SUM(r.litros * p.litros_crudos_por_litro), 0)
+           FROM registros_pallet r JOIN productos p ON p.id = r.producto_id
+          WHERE r.anulado = 0 AND date(r.fecha_hora, 'localtime') = ?) AS lecheria,
         (SELECT COALESCE(SUM(y.unidades * p.litros_leche_por_unidad), 0)
            FROM registros_yogur y JOIN productos p ON p.id = y.producto_id
           WHERE y.anulado = 0 AND date(y.fecha_hora, 'localtime') = ?) AS yogur
@@ -201,6 +220,7 @@ export function montarLeche(app, db, { ahora, hoyLocal }) {
         tinas: queseria.sin_receta,
         yogur: yogur.sin_receta,
         pallets: envasado.sin_litros,
+        pallets_receta: envasado.sin_receta,
       }),
     }
   }
@@ -210,13 +230,19 @@ export function montarLeche(app, db, { ahora, hoyLocal }) {
    * igual, y sin medición son justamente lo otro que hay que ir a hacer.
    */
   async function recetasQueFaltan(yaCargados = {}) {
-    const [quesos, yogures] = await Promise.all([q.quesosSinReceta.all(), q.yogursSinReceta.all()])
+    const [quesos, yogures, leches] = await Promise.all([
+      q.quesosSinReceta.all(),
+      q.yogursSinReceta.all(),
+      q.lechesSinReceta.all(),
+    ])
     return {
       quesos: quesos.map((r) => r.nombre),
       yogures: yogures.map((r) => r.nombre),
+      leches: leches.map((r) => r.nombre),
       tinas_sin_receta: Number(yaCargados.tinas ?? 0),
       yogur_sin_receta: Number(yaCargados.yogur ?? 0),
       pallets_sin_litros: Number(yaCargados.pallets ?? 0),
+      pallets_sin_receta: Number(yaCargados.pallets_receta ?? 0),
     }
   }
 
