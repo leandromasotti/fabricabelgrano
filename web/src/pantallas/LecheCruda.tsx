@@ -358,13 +358,15 @@ function Faltantes({ t }: { t: Tanque }) {
     )
   }
   if (t.faltan.pallets_sin_receta) {
+    const n = t.faltan.pallets_sin_receta
     avisos.push(
-      `${num(t.faltan.pallets_sin_receta)} pallets ya cargados no descontaron leche: su producto todavía no tiene el factor.`,
+      `${num(n)} ${n === 1 ? 'pallet ya cargado no descontó' : 'pallets ya cargados no descontaron'} leche: su producto todavía no tiene el factor.`,
     )
   }
   if (t.faltan.pallets_sin_litros) {
+    const n = t.faltan.pallets_sin_litros
     avisos.push(
-      `${num(t.faltan.pallets_sin_litros)} pallets sin litros: son de un formato cuya equivalencia todavía no se cargó en Envases.`,
+      `${num(n)} ${n === 1 ? 'pallet sin litros: es' : 'pallets sin litros: son'} de un formato cuya equivalencia todavía no se cargó en Envases.`,
     )
   }
   if (!avisos.length) return null
