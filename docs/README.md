@@ -20,6 +20,7 @@ Sistema de seguimiento de producción para fábrica de lácteos y quesos, con ta
 | [12-circuitos-del-queso.md](12-circuitos-del-queso.md) | **Los tres circuitos reales (respuesta a B3) y qué hay que cambiar** |
 | [13-base-en-el-hosting.md](13-base-en-el-hosting.md) | **Mudar la base de Supabase al PostgreSQL del hosting** |
 | [14-servidor-en-planta.md](14-servidor-en-planta.md) | **El sistema corriendo en un servidor Windows de la fábrica** |
+| [15-informes-en-la-web.md](15-informes-en-la-web.md) | **Un espejo de la planta en el hosting, para ver informes desde afuera** |
 | [16-cargar-de-un-dia-anterior.md](16-cargar-de-un-dia-anterior.md) | **Lo que se olvidaron de anotar ayer, en los seis sectores** |
 | [17-cada-sala-cuenta-lo-suyo.md](17-cada-sala-cuenta-lo-suyo.md) | **La tablet del yogur dejaba de contar los pallets de la sala de leche** |
 | [18-el-excel-y-el-pdf-de-los-informes.md](18-el-excel-y-el-pdf-de-los-informes.md) | **El Excel salía en una sola columna y el PDF recortaba las entregas** |
