@@ -26,7 +26,7 @@ import { readdirSync, readFileSync } from 'node:fs'
 import { spawnSync } from 'node:child_process'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import pg from 'pg'
+import { abrir, columnasDe, contar, enOrden, tablasDe } from './pg-comun.mjs'
 
 const raiz = join(dirname(fileURLToPath(import.meta.url)), '..')
 const confirmar = process.argv.includes('--confirmar')
@@ -52,65 +52,8 @@ if (!ORIGEN && !soloEsquema) {
   process.exit(1)
 }
 
-const donde = (url) => {
-  const u = new URL(url)
-  return `${u.hostname}${u.port ? ':' + u.port : ''}${u.pathname}`
-}
-
-// --------------------------------------------------------------- las dos puntas
-
-async function abrir(url, rol) {
-  const c = new pg.Client({ connectionString: url, connectionTimeoutMillis: 15_000 })
-  try {
-    await c.connect()
-  } catch (e) {
-    console.error(`\nNo pude conectar al ${rol} (${donde(url)}):\n  ${e.message}\n`)
-    if (/self.signed|certificate/i.test(e.message)) {
-      console.error(
-        'Eso es el certificado. Un hosting compartido suele traer uno autofirmado:\n' +
-          '  probá terminando la URL en ?sslmode=no-verify  (cifra, no valida el certificado)\n' +
-          '  o en ?sslmode=disable si el servidor no habla TLS.\n',
-      )
-    }
-    if (/ETIMEDOUT|ECONNREFUSED|ENOTFOUND/i.test(e.message)) {
-      console.error(
-        'Eso no es la contraseña: es que no llegás al servidor. En un hosting compartido\n' +
-          'casi siempre hay que habilitar el acceso remoto y declarar tu IP.\n',
-      )
-    }
-    process.exit(1)
-  }
-  const i = (
-    await c.query(
-      `SELECT current_database() AS base, current_user AS usuario,
-              current_setting('server_version') AS version`,
-    )
-  ).rows[0]
-  console.log(`${rol.padEnd(7)} ${donde(url)}  ·  PostgreSQL ${i.version}  ·  usuario ${i.usuario}`)
-  return c
-}
-
-const tablasDe = async (c) =>
-  (
-    await c.query(
-      `SELECT table_name FROM information_schema.tables
-        WHERE table_schema = 'public' AND table_type = 'BASE TABLE'
-        ORDER BY table_name`,
-    )
-  ).rows.map((r) => r.table_name)
-
-const columnasDe = async (c, tabla) =>
-  (
-    await c.query(
-      `SELECT column_name, is_generated, is_identity FROM information_schema.columns
-        WHERE table_schema = 'public' AND table_name = $1
-        ORDER BY ordinal_position`,
-      [tabla],
-    )
-  ).rows
-
-const contar = async (c, tabla) =>
-  Number((await c.query(`SELECT count(*) AS n FROM "${tabla}"`)).rows[0].n)
+// Conectarse, mirar el catálogo y ordenar por FK es lo mismo acá que en el espejo:
+// está una sola vez, en pg-comun.mjs.
 
 console.log()
 const destino = await abrir(DESTINO, 'destino')
@@ -209,50 +152,6 @@ if (tablasDestino.length) {
 }
 
 // --------------------------------------------------- 3. en qué orden van las tablas
-
-// Una FK no puede apuntar a una fila que todavía no existe, así que los padres van
-// primero. Orden topológico sobre las FK reales de la base, no sobre una lista escrita a
-// mano que se desactualiza con la próxima tabla.
-async function enOrden(c, tablas) {
-  const fks = (
-    await c.query(
-      `SELECT con.conrelid::regclass::text AS hijo, con.confrelid::regclass::text AS padre
-         FROM pg_constraint con
-         JOIN pg_class t ON t.oid = con.conrelid
-         JOIN pg_namespace n ON n.oid = t.relnamespace
-        WHERE con.contype = 'f' AND n.nspname = 'public'`,
-    )
-  ).rows
-
-  const limpio = (s) => s.replace(/^public\./, '').replace(/"/g, '')
-  const padres = new Map(tablas.map((t) => [t, new Set()]))
-  for (const { hijo, padre } of fks) {
-    const h = limpio(hijo)
-    const p = limpio(padre)
-    if (h !== p && padres.has(h) && padres.has(p)) padres.get(h).add(p)
-  }
-
-  const orden = []
-  const puestas = new Set()
-  while (orden.length < tablas.length) {
-    const listas = tablas.filter(
-      (t) => !puestas.has(t) && [...padres.get(t)].every((p) => puestas.has(p)),
-    )
-    // Un ciclo de FK no se puede ordenar. Se avisa y se sigue, que es mejor que entrar en
-    // un bucle infinito sin decir por qué.
-    if (!listas.length) {
-      const sueltas = tablas.filter((t) => !puestas.has(t))
-      console.log(`Aviso: FK circulares entre ${sueltas.join(', ')}; van al final sin orden.`)
-      orden.push(...sueltas)
-      break
-    }
-    for (const t of listas) {
-      orden.push(t)
-      puestas.add(t)
-    }
-  }
-  return orden
-}
 
 // En el ensayo el destino todavía está vacío, y filtrar por sus tablas daría una lista
 // vacía: el ensayo diría "0 filas" justo cuando hay toda una base para mudar. Las FK se
