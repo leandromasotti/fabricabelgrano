@@ -642,3 +642,35 @@ CREATE TABLE tablero_secciones (
 
 -- RLS como en todas las demás: activada y sin políticas, que es el default seguro.
 ALTER TABLE tablero_secciones ENABLE ROW LEVEL SECURITY;
+
+-- ---------------------------------------------------------------- espejo en el hosting
+
+-- De cuándo son los datos de la copia que vive afuera de la fábrica.
+--
+-- Esta tabla queda VACÍA en la base de la planta. La llena `herramientas/espejo.mjs`
+-- del otro lado, en el hosting. Está acá y no sólo allá porque el espejo compara los
+-- esquemas de las dos puntas antes de copiar nada: si la tabla existiera de un solo
+-- lado, esa comparación marcaría una diferencia en cada corrida.
+--
+-- Una sola fila, y el CHECK es lo que lo hace cierto de verdad: un INSERT de más falla
+-- en la base en vez de dejar dos sellos y que el informe elija cualquiera.
+--
+-- `datos_hasta` es el now() DEL ORIGEN leído adentro del snapshot, y es lo que el
+-- informe tiene que mostrar. `copiado_en` es cuándo terminó de escribirse: sirve para
+-- ver cuánto tardó, no para decirle a nadie qué tan fresco es el número.
+--
+-- `completo_en` existe por una sola razón: es el único lugar donde se ve la falla
+-- silenciosa del diseño. El espejo manda una ventana de 90 días cada hora y una copia
+-- completa de madrugada; si la completa lleva una semana rota, las horarias siguen
+-- andando y lo único que deja de llegar son las anulaciones de algo viejo.
+CREATE TABLE espejo_estado (
+  id          INTEGER     PRIMARY KEY CHECK (id = 1),
+  datos_hasta TIMESTAMPTZ NOT NULL,
+  copiado_en  TIMESTAMPTZ NOT NULL,
+  filas       INTEGER     NOT NULL,
+  modo        TEXT        NOT NULL CHECK (modo IN ('ventana', 'completo')),
+  completo_en TIMESTAMPTZ,
+  origen      TEXT        NOT NULL
+);
+
+ALTER TABLE espejo_estado ENABLE ROW LEVEL SECURITY;

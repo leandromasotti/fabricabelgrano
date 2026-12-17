@@ -623,6 +623,22 @@ sqlite.exec(`
   );
 `)
 
+// De cuando son los datos del espejo que vive en el hosting. En SQLite esta tabla no se
+// usa NUNCA: el espejo es de PostgreSQL a PostgreSQL. Esta aca por la misma razon que la
+// 014 puso sus CHECK en los dos motores: que una instalacion nueva y una migrada queden
+// con el mismo esquema, y no divergiendo en silencio hasta el dia que alguien compara.
+sqlite.exec(`
+  CREATE TABLE IF NOT EXISTS espejo_estado (
+    id          INTEGER PRIMARY KEY CHECK (id = 1),
+    datos_hasta TEXT    NOT NULL,
+    copiado_en  TEXT    NOT NULL,
+    filas       INTEGER NOT NULL,
+    modo        TEXT    NOT NULL CHECK (modo IN ('ventana', 'completo')),
+    completo_en TEXT,
+    origen      TEXT    NOT NULL
+  );
+`)
+
 // Cuando se TECLEO el registro, que no es lo mismo que cuando paso (2026-12-13).
 //
 // Desde que los seis sectores dejan elegir el dia, `fecha_hora` puede ser de ayer y
