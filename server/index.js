@@ -4,6 +4,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 import { db, ahora, avisarMotor } from './db.js'
 import { programarBackups } from './backup.js'
 import { acceso, avisarAcceso } from './acceso.js'
+import { soloLectura, avisarSoloLectura } from './solo-lectura.js'
 import { montarMaestros } from './maestros.js'
 import { montarLeche } from './leche.js'
 
@@ -28,6 +29,9 @@ for (const metodo of ['get', 'post', 'put', 'delete']) {
 }
 // La clave va ANTES de todo: estático, API y lo que venga después.
 app.use(acceso)
+// Y esto va antes del body parser: si el pedido se va a rechazar igual, no tiene sentido
+// leerle el cuerpo. Sin SOLO_LECTURA no hace nada.
+app.use(soloLectura)
 app.use(express.json())
 
 // La zona de la FÁBRICA, no la del servidor.
@@ -3565,6 +3569,7 @@ if (ejecutadoDirecto) {
     console.log(`Fabrica Belgrano - http://localhost:${port}`)
     avisarMotor()
     avisarAcceso()
+    avisarSoloLectura()
     programarBackups()
   })
 }
