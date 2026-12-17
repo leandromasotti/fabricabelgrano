@@ -48,6 +48,8 @@ $ErrorActionPreference = 'Stop'
 $RAIZ = Split-Path -Parent $PSScriptRoot
 $TAREA_SERVIDOR = 'FabricaBelgrano'
 $TAREA_BACKUP = 'FabricaBelgrano-backup'
+$TAREA_ESPEJO = 'FabricaBelgrano-espejo'
+$TAREA_ESPEJO_COMPLETO = 'FabricaBelgrano-espejo-completo'
 $REGLA_FIREWALL = 'Fabrica Belgrano (tablets)'
 
 # ---------------------------------------------------------------- impresión
@@ -558,6 +560,57 @@ if (-not $SinBackup) {
   if (-not $CopiaBackup) {
     Ojo 'el backup queda en el mismo disco que la base - pasá -CopiaBackup <ruta> para sacarlo de ahí'
   }
+}
+
+# ---- tareas del espejo
+#
+# Se registran SOLO si hay un ESPEJO_URL en .env.local. Si no, serían dos tareas que
+# fallan cada hora para siempre: el Programador de tareas se llena de rojo, y lo rojo que
+# siempre está rojo deja de significar algo. Cuando se configure el hosting, se vuelve a
+# correr este instalador y aparecen.
+#
+# La horaria sólo en horario de planta: de madrugada no hay nada nuevo que copiar, y la
+# copia completa de las 03:00 deja el espejo al día igual.
+$hayEspejo = $false
+if (Test-Path $envLocal) {
+  foreach ($l in (Get-Content $envLocal)) { if ($l -match '^\s*ESPEJO_URL\s*=\s*\S') { $hayEspejo = $true } }
+}
+
+if (-not $hayEspejo) {
+  Dato 'sin ESPEJO_URL en .env.local: no registro las tareas del espejo (ver docs\15-informes-en-la-web.md)'
+} else {
+  $scriptEspejo = Join-Path $PSScriptRoot 'espejo.ps1'
+  $baseEspejo = "-ExecutionPolicy Bypass -NoProfile -WindowStyle Hidden -File `"$scriptEspejo`""
+
+  # Un disparador diario a las 06:00 que se repite cada hora durante 16 h: la última
+  # corrida cae 22:00. Se arma asi y no con -Once porque -Once sin -Daily no vuelve al
+  # dia siguiente, que es el error clasico de esta receta.
+  $dispE = New-ScheduledTaskTrigger -Daily -At '06:00'
+  $dispE.Repetition = (New-ScheduledTaskTrigger -Once -At '06:00' `
+    -RepetitionInterval (New-TimeSpan -Hours 1) -RepetitionDuration (New-TimeSpan -Hours 16)).Repetition
+
+  # IgnoreNew por si una corrida se estira mas de una hora: antes que encimarse, se saltea.
+  # El .ps1 ademas tiene su propio candado, que es el que cubre a las DOS tareas entre si.
+  $ajustesE = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries `
+    -StartWhenAvailable -MultipleInstances IgnoreNew -ExecutionTimeLimit (New-TimeSpan -Hours 1)
+
+  Register-ScheduledTask -TaskName $TAREA_ESPEJO `
+    -Action (New-ScheduledTaskAction -Execute 'powershell.exe' -Argument $baseEspejo -WorkingDirectory $RAIZ) `
+    -Trigger $dispE -Principal $principal -Settings $ajustesE `
+    -Description 'Espejo al hosting - ventana de 90 dias, cada hora' -Force | Out-Null
+  Ok "tarea '$TAREA_ESPEJO' registrada (cada hora, 06:00 a 22:00)"
+
+  # La completa tiene mas tiempo: crece con los anios y corre sin nadie mirando.
+  $ajustesEC = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries `
+    -StartWhenAvailable -MultipleInstances IgnoreNew -ExecutionTimeLimit (New-TimeSpan -Hours 3)
+
+  Register-ScheduledTask -TaskName $TAREA_ESPEJO_COMPLETO `
+    -Action (New-ScheduledTaskAction -Execute 'powershell.exe' -Argument "$baseEspejo -Completo" -WorkingDirectory $RAIZ) `
+    -Trigger (New-ScheduledTaskTrigger -Daily -At '03:00') -Principal $principal -Settings $ajustesEC `
+    -Description 'Espejo al hosting - copia completa diaria' -Force | Out-Null
+  Ok "tarea '$TAREA_ESPEJO_COMPLETO' registrada (todos los dias 03:00)"
+
+  Ojo 'el PRIMER envio va a mano: node herramientas\espejo.mjs --completo --confirmar'
 }
 
 # ---- arrancar y comprobar
