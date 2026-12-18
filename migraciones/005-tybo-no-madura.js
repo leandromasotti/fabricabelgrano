@@ -34,8 +34,38 @@ function destino() {
 
 const bool = (v) => v === 1 || v === true
 
+async function tieneColumna(tabla, columna) {
+  if (motor === 'postgres') {
+    const r = await db
+      .prepare(
+        `SELECT 1 AS hay FROM information_schema.columns
+          WHERE table_schema='public' AND table_name=? AND column_name=?`,
+      )
+      .get(tabla, columna)
+    return Boolean(r)
+  }
+  const cols = await db.prepare(`PRAGMA table_info(${tabla})`).all()
+  return cols.some((c) => c.name === columna)
+}
+
 console.log(`\nBase: ${destino()}`)
 console.log(confirmar ? 'Modo: APLICANDO\n' : 'Modo: simulación (agregá --confirmar para aplicar)\n')
+
+// LAS COLUMNAS DEL CIRCUITO LAS CREA LA 004, Y HAY QUE PREGUNTAR ANTES DE LEERLAS.
+//
+// El SELECT de abajo las nombra. Contra una base que todavia no paso por la 004 eso
+// revienta con "no existe la columna" y el proceso muere con codigo 1 — y como
+// instalar\actualizar.ps1 SIMULA las quince migraciones antes de tocar nada, una sola
+// que muera asi corta la actualizacion entera. Es exactamente lo que paso con la 014 el
+// 18/12 y dejo la planta sin poder actualizarse.
+//
+// Aca no hace falta hacer nada: si no esta la 004, el tybo todavia no tiene circuito
+// que corregir, y la 004 corre primero porque van en orden.
+if (!(await tieneColumna('tipos_queso', 'madura_antes_de_envasar'))) {
+  console.log('  Falta la migración 004, que es la que crea las columnas del circuito.')
+  console.log('  Esta no hace nada hasta entonces, y la 004 corre antes que ella.\n')
+  process.exit(0)
+}
 
 const tybo = await db
   .prepare(

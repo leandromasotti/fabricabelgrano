@@ -257,13 +257,26 @@ $pendientes = 0
 Push-Location $Destino
 try {
   foreach ($m in $migraciones) {
-    $salida = & $nodeExe '--env-file-if-exists=.env.local' (Join-Path $PAQUETE "migraciones\$($m.Name)")
-    # Si una migración no puede ni leer la base, mejor saberlo AHORA: el mismo error
-    # después de copiar los archivos deja la planta con código nuevo y base vieja.
+    # El error de node va a un archivo y no a la consola. Si se lo deja suelto sale
+    # ANTES que la salida normal -que viene en bloque, al final- y el cartel queda
+    # arriba de todo, desordenado y lejos de la migración que lo causó.
+    $errTmp = Join-Path $env:TEMP "fb-migracion-$PID.txt"
+    $salida = & $nodeExe '--env-file-if-exists=.env.local' (Join-Path $PAQUETE "migraciones\$($m.Name)") 2>$errTmp
+    # Si una migración falla, mejor saberlo AHORA: el mismo error después de copiar los
+    # archivos deja la planta con código nuevo y base vieja.
     if ($LASTEXITCODE -ne 0) {
       Write-Host ($salida -join [Environment]::NewLine) -ForegroundColor DarkGray
-      Morir "$($m.Name) no pudo leer la base. No sigo: revisá que PostgreSQL esté andando."
+      if (Test-Path $errTmp) { Write-Host (Get-Content $errTmp -Raw) -ForegroundColor DarkGray }
+      Remove-Item $errTmp -Force -ErrorAction SilentlyContinue
+      # NO se nombra una causa. Esto decía "no pudo leer la base, revisá que PostgreSQL
+      # esté andando" y la primera vez que fallo de verdad PostgreSQL andaba perfecto:
+      # era una migración que preguntaba por una columna que ella misma todavía no
+      # había creado. El cartel mandó a mirar al lugar equivocado.
+      Morir ("$($m.Name) falló en la SIMULACIÓN y no se tocó nada. El error de verdad " +
+             "está acá arriba: si habla de conexión, revisá PostgreSQL; si habla de una " +
+             "tabla o una columna, es la migración y hay que avisar.")
     }
+    Remove-Item $errTmp -Force -ErrorAction SilentlyContinue
     # Se busca 'HAR' y no 'HARÍA' a propósito: el acento depende de la codificación de
     # la consola, y este filtro no puede romperse por eso.
     $hay = @($salida | Where-Object { $_ -match '^\s*HAR' })

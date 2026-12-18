@@ -170,7 +170,31 @@ const pasos = [
     // hubiera —vuelven a aparecer como "falta cargar", que es la verdad— y después pone
     // el CHECK. En ese orden, porque el CHECK no entra si quedan filas que lo violan.
     titulo: 'Las recetas en cero vuelven a "falta cargarla"',
+    // ESTE hace_falta() CORRE ANTES DE QUE LOS DOS PASOS DE ARRIBA SE HAYAN APLICADO.
+    //
+    // En simulacion -que es como lo corre instalar\actualizar.ps1 antes de tocar nada-
+    // los pasos anteriores dicen "HARIA" y no crean la columna. Preguntar aca por
+    // `litros_leche_por_tina <= 0` reventaba con 42703, "no existe la columna", contra
+    // una base que todavia no habia pasado por esta migracion: es decir, contra
+    // EXACTAMENTE la base que la necesita. La planta no se podia actualizar, y el
+    // actualizador lo reportaba como "no pudo leer la base, revisa que PostgreSQL este
+    // andando" -que mandaba a mirar al lugar equivocado-.
+    //
+    // No se vio antes porque en SQLite no pasa: db-sqlite.js auto-sana el esquema al
+    // importarse, asi que la columna ya esta. Y las pruebas contra PostgreSQL se
+    // hicieron con mudar-base.mjs --solo-esquema --confirmar, que aplica todo junto y
+    // nunca simula un paso contra una base a medias.
+    //
+    // Si la columna todavia no existe, este paso HACE FALTA igual: los pasos de arriba
+    // la van a crear SIN el CHECK -un ALTER TABLE ADD COLUMN pelado- y este es el que
+    // lo agrega. Asi que la respuesta correcta es true, sin preguntar por los ceros:
+    // en una columna que no existe todavia no hay ninguno.
     async hace_falta() {
+      const hayColumnas =
+        (await tieneColumna('tipos_queso', 'litros_leche_por_tina')) &&
+        (await tieneColumna('productos', 'litros_leche_por_unidad'))
+      if (!hayColumnas) return true
+
       const q = await db
         .prepare('SELECT COUNT(*) AS n FROM tipos_queso WHERE litros_leche_por_tina <= 0')
         .get()
