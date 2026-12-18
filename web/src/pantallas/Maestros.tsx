@@ -5,6 +5,7 @@ import {
   useEditarMaestro,
   useMaestros,
   useVisibilidadMaestro,
+  useBorrarMaestro,
 } from '../api/cliente'
 import { num } from '../ui/formato'
 import { useAviso } from '../ui/campos'
@@ -129,6 +130,8 @@ function Fila({
   id,
   activo,
   usos,
+  borrable,
+  que,
   sustantivo,
   estado,
   puedeGuardar,
@@ -139,6 +142,10 @@ function Fila({
   id: number
   activo: boolean
   usos: number
+  /** Si nunca se usó y por lo tanto se puede borrar. Lo decide el servidor. */
+  borrable: boolean
+  /** Cómo nombrarlo en el cartel de confirmación: lo único que se lee antes de borrar. */
+  que: string
   sustantivo: string
   /** Reemplaza el tilde "en uso". Para cuando dar de baja no es la única opción. */
   estado?: ReactNode
@@ -148,6 +155,7 @@ function Fila({
 }) {
   const editar = useEditarMaestro()
   const visibilidad = useVisibilidadMaestro()
+  const borrar = useBorrarMaestro()
   const [aviso, setAviso] = useAviso(2500)
 
   return (
@@ -193,10 +201,30 @@ function Fila({
       >
         {editar.isPending ? 'Guardando…' : 'Guardar'}
       </Boton>
+      {/* BORRAR SÓLO APARECE EN LO QUE NUNCA SE USÓ. No está deshabilitado ni tachado en
+          el resto: directamente no está. Un botón gris invita a preguntarse qué hace
+          falta para que se encienda, y acá la respuesta sería "borrar la producción de
+          seis meses", que no es algo que haya que insinuar. Lo que sí se puede hacer con
+          una fila usada —darla de baja— ya está a la izquierda.
+
+          El cartel nombra la cosa en vez de preguntar "¿estás seguro?": lo que hay que
+          confirmar no es la intención, es CUÁL de las veinte filas de la lista. */}
+      {borrable && (
+        <Boton
+          onClick={() => {
+            if (confirm(`¿Borrar ${que}? Nunca se usó, así que no hay historial que perder.`)) {
+              borrar.mutate({ tipo, id })
+            }
+          }}
+          deshabilitado={borrar.isPending}
+        >
+          {borrar.isPending ? 'Borrando…' : 'Borrar'}
+        </Boton>
+      )}
       {aviso && <span className="text-[12px] text-bien">{aviso}</span>}
-      {(editar.isError || visibilidad.isError) && (
+      {(editar.isError || visibilidad.isError || borrar.isError) && (
         <span className="text-[12px] text-alerta">
-          {(editar.error ?? visibilidad.error)?.message}
+          {(editar.error ?? visibilidad.error ?? borrar.error)?.message}
         </span>
       )}
     </li>
@@ -337,6 +365,8 @@ function FilaOperario({ operario: o }: { operario: OperarioMaestro }) {
       id={o.id}
       activo={Boolean(o.activo)}
       usos={o.usos}
+      borrable={o.borrable}
+      que={o.nombre}
       sustantivo="registros"
       puedeGuardar={cambio}
       alGuardar={(editar, avisar) =>
@@ -437,6 +467,8 @@ function FilaMotivo({ motivo: m }: { motivo: ClienteMaestro }) {
       id={m.id}
       activo={Boolean(m.activo)}
       usos={m.usos}
+      borrable={m.borrable}
+      que={m.nombre}
       sustantivo="entregas"
       puedeGuardar={cambio}
       alGuardar={(editar, avisar) =>
@@ -462,6 +494,8 @@ function FilaCliente({ cliente: c }: { cliente: ClienteMaestro }) {
       id={c.id}
       activo={Boolean(c.activo)}
       usos={c.usos}
+      borrable={c.borrable}
+      que={c.nombre}
       sustantivo="pedidos"
       puedeGuardar={cambio}
       alGuardar={(editar, avisar) =>
@@ -589,6 +623,8 @@ function FilaTambo({ tambo: t }: { tambo: TamboMaestro }) {
       id={t.id}
       activo={Boolean(t.activo)}
       usos={t.usos}
+      borrable={t.borrable}
+      que={`tambo ${t.numero}`}
       sustantivo="entregas"
       estado={
         <span className="flex flex-wrap items-center gap-3">
@@ -736,6 +772,8 @@ function FilaMarca({ marca: m }: { marca: MarcaMaestro }) {
       id={m.id}
       activo={Boolean(m.activo)}
       usos={m.usos}
+      borrable={m.borrable}
+      que={m.nombre}
       sustantivo="registros"
       puedeGuardar={cambio}
       alGuardar={(editar, avisar) =>
@@ -1043,6 +1081,8 @@ function FilaQueso({ queso: q }: { queso: QuesoMaestro }) {
       id={q.id}
       activo={Boolean(q.activo)}
       usos={q.usos}
+      borrable={q.borrable}
+      que={q.nombre}
       sustantivo="tinas"
       puedeGuardar={cambio}
       alGuardar={(editar, avisar) =>
@@ -1332,6 +1372,8 @@ function FilaProducto({
       id={p.id}
       activo={Boolean(p.activo)}
       usos={p.usos}
+      borrable={p.borrable}
+      que={p.nombre}
       sustantivo={sustantivo}
       puedeGuardar={cambio}
       alGuardar={(editar, avisar) =>

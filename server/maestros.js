@@ -5,10 +5,24 @@
 // la persona que sabe cómo se llama su gente, y garantiza que el sistema arranque con
 // "Operario 1" y "Cliente 3" en la pantalla.
 //
-// NADA SE BORRA. Se da de baja con `activo`, exactamente por la misma razón por la que
-// no se borra un pallet: un operario que ya registró producción tiene que seguir
-// existiendo para que su nombre aparezca en el historial. La baja lo saca de las
-// pantallas, no de la historia.
+// NADA QUE SE HAYA USADO SE BORRA. Se da de baja con `activo`, exactamente por la misma
+// razón por la que no se borra un pallet: un operario que ya registró producción tiene
+// que seguir existiendo para que su nombre aparezca en el historial. La baja lo saca de
+// las pantallas, no de la historia.
+//
+// LO QUE NUNCA SE USÓ SÍ SE BORRA, y es la otra mitad de la misma idea, no una excepción
+// a ella. Un sabor de yogur que alguien cargó mal y que todavía no registró nadie no es
+// historia de nada: es un error de tipeo. Darlo de baja lo deja para siempre en la
+// lista, gris, al lado de los buenos, y el que lo mire el año que viene no va a poder
+// distinguir "esto se dejó de hacer" de "esto nunca existió". Lo primero hay que
+// conservarlo; lo segundo es basura que ensucia la pantalla donde se cargan las recetas.
+//
+// `usadoEn` es lo que separa un caso del otro: dice, maestro por maestro, TODAS las
+// tablas que lo nombran. Está escrito a mano y tiene que coincidir con las claves
+// foráneas del esquema —se verificó una por una contra `PRAGMA foreign_key_list`—,
+// porque es lo que decide si el borrado se ofrece. Si alguna vez se agrega una tabla que
+// apunte a un maestro, va acá: olvidarla no rompe nada (la clave foránea rechaza el
+// DELETE igual), pero convierte un "no se puede, ya está en uso" en un error de base.
 //
 // Las definiciones son declarativas y la tabla NUNCA sale del request: sólo de este
 // mapa. Es lo que hace que un handler genérico no sea una puerta de entrada.
@@ -110,6 +124,19 @@ export const MAESTROS = {
       if (!SECTORES.some((s) => s.clave === sector)) return { error: 'sector inválido' }
       return { valores: { nombre, sector } }
     },
+    // Las ocho tablas que nombran a un operario. `pedidos.armado_por` NO está en la
+    // cuenta de uso de arriba —armar un pedido no es registrar producción— pero sí acá:
+    // para la clave foránea es una referencia como cualquier otra.
+    usadoEn: [
+      { tabla: 'registros_pallet', campo: 'operario_id' },
+      { tabla: 'registros_yogur', campo: 'operario_id' },
+      { tabla: 'recepciones', campo: 'operario_id' },
+      { tabla: 'tinas', campo: 'operario_id' },
+      { tabla: 'movimientos_saladero', campo: 'operario_id' },
+      { tabla: 'movimientos_maduracion', campo: 'operario_id' },
+      { tabla: 'movimientos_envasado', campo: 'operario_id' },
+      { tabla: 'pedidos', campo: 'armado_por' },
+    ],
     duplicado: 'SELECT id FROM operarios WHERE nombre = @nombre AND sector = @sector',
     insertar: 'INSERT INTO operarios (nombre, sector, activo, orden) VALUES (@nombre, @sector, true, @orden)',
     actualizar: 'UPDATE operarios SET nombre = @nombre, sector = @sector WHERE id = @id',
@@ -134,6 +161,7 @@ export const MAESTROS = {
       if (nombre.length > 40) return { error: 'nombre demasiado largo' }
       return { valores: { nombre } }
     },
+    usadoEn: [{ tabla: 'recepciones', campo: 'motivo_id' }],
     duplicado: 'SELECT id FROM motivos_recepcion WHERE nombre = @nombre',
     insertar: 'INSERT INTO motivos_recepcion (nombre, activo, orden) VALUES (@nombre, true, @orden)',
     actualizar: 'UPDATE motivos_recepcion SET nombre = @nombre WHERE id = @id',
@@ -154,6 +182,7 @@ export const MAESTROS = {
       if (nombre.length > 80) return { error: 'nombre demasiado largo' }
       return { valores: { nombre } }
     },
+    usadoEn: [{ tabla: 'pedidos', campo: 'cliente_id' }],
     duplicado: 'SELECT id FROM clientes WHERE nombre = @nombre',
     insertar: 'INSERT INTO clientes (nombre, activo, orden) VALUES (@nombre, true, @orden)',
     actualizar: 'UPDATE clientes SET nombre = @nombre WHERE id = @id',
@@ -186,6 +215,7 @@ export const MAESTROS = {
         cuerpo?.ocasional === undefined ? (actual ? actual.ocasional : true) : Boolean(cuerpo.ocasional)
       return { valores: { numero, nombre, ocasional } }
     },
+    usadoEn: [{ tabla: 'recepciones', campo: 'tambo_id' }],
     duplicado: 'SELECT id FROM tambos WHERE numero = @numero',
     insertar:
       'INSERT INTO tambos (numero, nombre, activo, orden, ocasional) VALUES (@numero, @nombre, true, @orden, @ocasional)',
@@ -220,6 +250,15 @@ export const MAESTROS = {
       }
       return { valores: { nombre, es_propia }, familias }
     },
+    // `marcas_familias` no está en la lista a propósito: es la tabla hija de la marca,
+    // no alguien que la use. Se borra junto con ella, abajo.
+    usadoEn: [
+      { tabla: 'registros_pallet', campo: 'marca_id' },
+      { tabla: 'registros_yogur', campo: 'marca_id' },
+      { tabla: 'pedido_lineas', campo: 'marca_id' },
+      { tabla: 'productos', campo: 'marca_id' },
+      { tabla: 'envases', campo: 'marca_id' },
+    ],
     duplicado: 'SELECT id FROM marcas WHERE nombre = @nombre',
     insertar: 'INSERT INTO marcas (nombre, es_propia, activo, orden) VALUES (@nombre, @es_propia, true, @orden)',
     actualizar: 'UPDATE marcas SET nombre = @nombre, es_propia = @es_propia WHERE id = @id',
@@ -287,6 +326,10 @@ export const MAESTROS = {
         },
       }
     },
+    usadoEn: [
+      { tabla: 'tinas', campo: 'tipo_queso_id' },
+      { tabla: 'pedido_lineas', campo: 'tipo_queso_id' },
+    ],
     duplicado: 'SELECT id FROM tipos_queso WHERE nombre = @nombre',
     insertar: `
       INSERT INTO tipos_queso
@@ -419,6 +462,14 @@ export const MAESTROS = {
     // y no toca la base. Sin esto una marca inventada sale por la clave foránea, que
     // termina en un 500 sin explicación en vez de un "marca inexistente".
     referencias: [{ campo: 'marca_id', tabla: 'marcas', etiqueta: 'marca' }],
+    // `pedido_lineas` no está en la cuenta de uso de arriba, que sólo mira producción.
+    // Un producto pedido y nunca producido igual no se puede borrar: la línea del pedido
+    // lo nombra.
+    usadoEn: [
+      { tabla: 'registros_pallet', campo: 'producto_id' },
+      { tabla: 'registros_yogur', campo: 'producto_id' },
+      { tabla: 'pedido_lineas', campo: 'producto_id' },
+    ],
     duplicado: 'SELECT id FROM productos WHERE nombre = @nombre AND familia = @familia',
     insertar: `
       INSERT INTO productos
@@ -441,6 +492,23 @@ export const MAESTROS = {
   },
 }
 
+/**
+ * Los ids de un maestro que alguna fila nombra. Una sola consulta en vez de una por
+ * tabla, y la MISMA para las dos preguntas que dependen de esto: si la pantalla ofrece
+ * borrar, y si el borrado se acepta. Que sean la misma es el punto: con dos criterios
+ * distintos, la pantalla ofrecería borrar cosas que el servidor después rechaza.
+ *
+ * NO filtra `anulado`, y ahí se separa de la cuenta de uso que ve el encargado. Esa
+ * cuenta ignora lo anulado a propósito, porque lo anulado no es producción. Pero una
+ * fila anulada sigue siendo una fila que apunta acá: para la clave foránea vale igual
+ * que cualquier otra. Borrar contra la cuenta visible daría un error de base en vez de
+ * un "no se puede", que es exactamente el tipo de cartel que nadie sabe qué hacer con.
+ */
+const sqlEnUso = (usadoEn) =>
+  usadoEn
+    .map((r) => `SELECT ${r.campo} AS id FROM ${r.tabla} WHERE ${r.campo} IS NOT NULL`)
+    .join(' UNION ')
+
 export function montarMaestros(app, db) {
   const q = {}
   for (const [tipo, def] of Object.entries(MAESTROS)) {
@@ -451,6 +519,7 @@ export function montarMaestros(app, db) {
       actualizar: db.prepare(def.actualizar),
       maxOrden: db.prepare(def.maxOrden),
       uno: db.prepare(`SELECT * FROM ${tipo} WHERE id = ?`),
+      enUso: db.prepare(sqlEnUso(def.usadoEn)),
       visibilidad: db.prepare(`UPDATE ${tipo} SET activo = @activo, orden = @orden WHERE id = @id`),
       referencias: Object.fromEntries(
         (def.referencias ?? []).map((r) => [
@@ -479,11 +548,16 @@ export function montarMaestros(app, db) {
 
   async function listado(tipo) {
     const filas = await q[tipo].listar.all()
-    if (!MAESTROS[tipo].familiasDe) return filas
+    // `borrable` viaja con cada fila porque la pantalla no puede deducirlo: la cuenta de
+    // uso que muestra dice "sin uso" también cuando lo único que hubo fue un registro
+    // anulado, y eso igual impide el borrado.
+    const usados = new Set((await q[tipo].enUso.all()).map((r) => Number(r.id)))
+    const filasConBorrable = filas.map((f) => ({ ...f, borrable: !usados.has(Number(f.id)) }))
+    if (!MAESTROS[tipo].familiasDe) return filasConBorrable
     // Las familias van con cada marca: la pantalla las edita junto al nombre, no en
     // otro lado.
     return Promise.all(
-      filas.map(async (m) => ({
+      filasConBorrable.map(async (m) => ({
         ...m,
         familias: (await q[tipo].familiasDe.all(m.id)).map((f) => f.familia),
       }))
@@ -588,6 +662,45 @@ export function montarMaestros(app, db) {
       activo,
       orden: req.body?.orden === undefined ? actual.orden : orden,
     })
+    res.json(await listado(tipo))
+  })
+
+  // Lo único que se borra en todo el módulo: lo que nunca se usó.
+  //
+  // LA CONDICIÓN SE VUELVE A COMPROBAR ACÁ, no alcanza con que la pantalla haya ofrecido
+  // el botón. Entre que se pintó la lista y alguien lo apretó puede haber entrado un
+  // registro desde una tablet, y en esta fábrica eso no es una hipótesis: la pantalla de
+  // maestros queda abierta en la oficina mientras los seis sectores cargan producción.
+  // Por eso la comprobación y el DELETE van en la MISMA transacción: preguntar afuera y
+  // borrar adentro deja justo la ventana que se trata de cerrar.
+  app.delete('/api/maestros/:tipo/:id', async (req, res) => {
+    const def = definicion(req, res)
+    if (!def) return
+    const tipo = req.params.tipo
+    const id = Number(req.params.id)
+
+    const actual = await q[tipo].uno.get(id)
+    if (!actual) return res.status(404).json({ error: `${def.etiqueta} inexistente` })
+
+    // Los statements preparados de `q` cuelgan del pool, no de la transacción: usarlos
+    // acá dejaría la lectura afuera del BEGIN en PostgreSQL, que es el único motor donde
+    // la diferencia se nota y el único donde importa.
+    const resultado = await db.transaccion(async (tx) => {
+      const usados = await tx.prepare(sqlEnUso(def.usadoEn)).all()
+      if (usados.some((r) => Number(r.id) === id)) return 'en uso'
+      // La marca se lleva sus familias: son suyas, no de otro.
+      if (def.borrarFamilias) await tx.prepare(def.borrarFamilias).run(id)
+      await tx.prepare(`DELETE FROM ${tipo} WHERE id = ?`).run(id)
+      return 'borrado'
+    })
+
+    if (resultado === 'en uso') {
+      return res.status(409).json({
+        error:
+          `no se puede borrar: ya hay registros cargados con este ${def.etiqueta}. ` +
+          'Se puede dar de baja, que lo saca de las tablets sin tocar el historial.',
+      })
+    }
     res.json(await listado(tipo))
   })
 }

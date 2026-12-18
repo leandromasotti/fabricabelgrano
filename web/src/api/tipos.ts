@@ -422,6 +422,13 @@ interface Maestro {
   orden: number
   /** Cuántos registros vivos lo referencian. Para mirar antes de tocar algo. */
   usos: number
+  /**
+   * Si se puede borrar de verdad, en vez de sólo darlo de baja. Lo decide el servidor y
+   * NO es `usos === 0`: `usos` ignora los registros anulados —lo anulado no es
+   * producción— pero una fila anulada igual lo nombra, y eso alcanza para que no se
+   * pueda borrar.
+   */
+  borrable: boolean
 }
 
 export interface OperarioMaestro extends Maestro {

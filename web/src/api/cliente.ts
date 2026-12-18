@@ -239,7 +239,7 @@ export function useMaestros() {
 }
 
 /**
- * Alta, edición y baja de los cuatro maestros.
+ * Alta, edición, baja y borrado de los maestros.
  *
  * Cada respuesta trae la lista completa de ese tipo, así que se escribe directo en la
  * caché: la pantalla no parpadea y no hay una segunda vuelta al servidor. También se
@@ -281,6 +281,17 @@ export function useVisibilidadMaestro() {
   )
 }
 
+/**
+ * Borrar, que sólo vale para lo que nunca se usó. El servidor vuelve a comprobarlo y
+ * puede contestar 409: la pantalla muestra ese mensaje tal cual, que es más útil que
+ * cualquier cosa que podamos inventar acá.
+ */
+export function useBorrarMaestro() {
+  return useMutarMaestro<{ id: number }>(({ tipo, id }) =>
+    eliminar<unknown[]>(`/api/maestros/${tipo}/${id}`),
+  )
+}
+
 export function useOpcionesTablet() {
   return useQuery({
     queryKey: claves.opcionesTablet(),
@@ -313,6 +324,15 @@ export function useEnvases() {
     queryKey: claves.envases(),
     queryFn: () => traer<{ pallets: Envase[]; yogur: FormatoYogur[] }>('/api/envases'),
   })
+}
+
+async function eliminar<T>(ruta: string): Promise<T> {
+  const res = await fetch(ruta, { method: 'DELETE' })
+  if (!res.ok) {
+    const c = (await res.json().catch(() => null)) as { error?: string } | null
+    throw new ErrorApi(res.status, c?.error ?? `Error ${res.status}`)
+  }
+  return res.json() as Promise<T>
 }
 
 async function actualizar<T>(ruta: string, cuerpo: unknown): Promise<T> {
