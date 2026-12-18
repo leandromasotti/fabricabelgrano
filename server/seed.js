@@ -54,7 +54,7 @@ const seccionesTablero = [
   { orden: 1, clave: 'recepcion', nombre: 'Leche cruda recibida',  descripcion: 'Litros que entraron hoy, entregas y temperatura máxima' },
   { orden: 2, clave: 'tanque',    nombre: 'Leche en el tanque',    descripcion: 'Remanente de leche cruda y lo que se consumió hoy' },
   { orden: 3, clave: 'lecheria',  nombre: 'Pallets de lechería',   descripcion: 'Pallets del día por marca y tipo de leche' },
-  { orden: 4, clave: 'yogur',     nombre: 'Yogures',               descripcion: 'Bins del día y su equivalencia aproximada' },
+  { orden: 4, clave: 'yogur',     nombre: 'Yogures',               descripcion: 'Pallets, bins y potes del día y a cuántos sachets equivalen' },
   { orden: 5, clave: 'queso',     nombre: 'Circuito del queso',    descripcion: 'Producido, esperando sal, en saladero, para envasar y envasado' },
   { orden: 6, clave: 'pedidos',   nombre: 'Pedidos',               descripcion: 'Pendientes, en armado y listos para facturar' },
   { orden: 7, clave: 'alertas',   nombre: 'Atención',              descripcion: 'Tinas demoradas y quesos desnudos hace mucho' },

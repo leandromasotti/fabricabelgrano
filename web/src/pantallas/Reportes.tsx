@@ -170,6 +170,26 @@ function Campo({
   )
 }
 
+// En que salio el yogur del periodo. Las tres formas NO se suman -un pallet son 70
+// cajas contadas, un bin es un recipiente de ~500 sachets estimado, una caja de potes
+// son 24 potes-, asi que lo que va grande son las unidades, que es lo unico comparable,
+// y los recipientes van abajo cada uno con su nombre.
+//
+// En un periodo de un mes casi siempre hay mezcla: mientras el bin se va yendo, un
+// reporte que eligiera una sola forma seria falso todos los meses.
+function formasDeYogur(r: ResumenReporte) {
+  const plural = (n: number, uno: string, varios: string) => `${num(n)} ${n === 1 ? uno : varios}`
+  const partes = [
+    r.yogur_pallets ? plural(r.yogur_pallets, 'pallet', 'pallets') : null,
+    r.yogur_bins ? plural(r.yogur_bins, 'bin', 'bins') : null,
+    r.yogur_cajas ? plural(r.yogur_cajas, 'caja de potes', 'cajas de potes') : null,
+  ].filter((p): p is string => p !== null)
+  if (!partes.length) return 'sin yogur en el período'
+  // El "≈" de arriba es SOLO por el bin: cuantos sachets entran en uno sigue siendo un
+  // valor acordado. Las cajas de un pallet se cuentan.
+  return partes.join(' · ') + (r.yogur_bins ? ' · lo del bin es estimado' : '')
+}
+
 function Kpis({ resumen: r, queso }: { resumen: ResumenReporte; queso: string }) {
   const promedio = r.tinas ? Math.round(r.piezas / r.tinas) : 0
   const horas = r.minutos_a_sal != null ? decimal(r.minutos_a_sal / 60) : null
@@ -190,10 +210,12 @@ function Kpis({ resumen: r, queso }: { resumen: ResumenReporte; queso: string })
         titulo="Litros de leche"
         nota={sinFiltrar ?? 'según el formato de cada pallet'}
       />
+      {/* Decia "Bins de yogur" y contaba TODO como bin: con pallets en el periodo, el
+          numero era falso y el rotulo tambien. Ver formasDeYogur. */}
       <Kpi
-        valor={num(r.yogur_bins)}
-        titulo="Bins de yogur"
-        nota={sinFiltrar ?? `≈ ${num(r.yogur_unidades)} sachets · estimado`}
+        valor={`${r.yogur_bins ? '≈ ' : ''}${num(r.yogur_unidades)}`}
+        titulo="Unidades de yogur"
+        nota={sinFiltrar ?? formasDeYogur(r)}
       />
       <Kpi valor={num(r.en_sal)} titulo="En sal ahora" nota="no depende del período" />
       <Kpi

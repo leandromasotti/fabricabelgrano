@@ -303,6 +303,26 @@ function tabla(nodo, columnas, filas, sinDatos) {
 
 // ---------------------------------------------------------------- KPIs
 
+// En que salio el yogur del periodo. Las tres formas NO se suman -un pallet son 70
+// cajas, un bin es un recipiente de ~500 sachets, una caja de potes son 24 potes-, asi
+// que lo que va grande son las unidades, que es lo unico comparable, y los recipientes
+// van abajo cada uno con su nombre.
+//
+// En un periodo de un mes casi siempre hay mezcla: mientras el bin se va yendo, un
+// reporte que eligiera una sola forma seria falso todos los meses.
+function formasDeYogur(r) {
+  const plural = (n, uno, varios) => `${fmt(n)} ${n === 1 ? uno : varios}`
+  const partes = [
+    r.yogur_pallets && plural(r.yogur_pallets, 'pallet', 'pallets'),
+    r.yogur_bins && plural(r.yogur_bins, 'bin', 'bins'),
+    r.yogur_cajas && plural(r.yogur_cajas, 'caja de potes', 'cajas de potes'),
+  ].filter(Boolean)
+  if (!partes.length) return 'sin yogur en el período'
+  // El "≈" de arriba es SOLO por el bin: cuantos sachets entran en uno sigue siendo un
+  // valor acordado. Las cajas de un pallet se cuentan.
+  return partes.join(' · ') + (r.yogur_bins ? ' · lo del bin es estimado' : '')
+}
+
 function pintarKpis(r) {
   const promedio = r.tinas ? Math.round(r.piezas / r.tinas) : 0
   const horas = r.minutos_a_sal != null ? (r.minutos_a_sal / 60).toFixed(1) : null
@@ -314,7 +334,13 @@ function pintarKpis(r) {
     { v: fmt(r.pallets), t: 'Pallets de leche' },
     // El cliente razona en litros, no en pallets: 1 pallet = 70 cajas x 12 L.
     { v: fmt(r.litros), t: 'Litros de leche', n: 'según el formato de cada pallet' },
-    { v: fmt(r.yogur_bins), t: 'Bins de yogur', n: `≈ ${fmt(r.yogur_unidades)} sachets · estimado` },
+    // Decia "Bins de yogur" y contaba TODO como bin: en un periodo con pallets, ese
+    // numero era falso y su rotulo tambien. Ver formasDeYogur.
+    {
+      v: `${r.yogur_bins ? '≈ ' : ''}${fmt(r.yogur_unidades)}`,
+      t: 'Unidades de yogur',
+      n: formasDeYogur(r),
+    },
     { v: fmt(r.en_sal), t: 'En sal ahora', n: 'no depende del período' },
     {
       v: horas != null ? `${horas} h` : '—',

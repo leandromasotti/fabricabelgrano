@@ -175,16 +175,63 @@ function pintarTanque(t) {
   }
 }
 
+// Pallets, bins y cajas de potes son TRES FORMAS DE MEDIR LA MISMA PRODUCCION y no se
+// suman entre si: un pallet son 70 cajas contadas, un bin es un recipiente de ~500
+// sachets que alguien mira, y una caja de potes son 24 potes. Un numero grande que
+// dijera "14" sin decir de que no seria de nada.
+//
+// Asi que el numero grande es el de la forma QUE MAS HUBO HOY y el rotulo dice cual es.
+// Lo demas baja a una linea chica, y solo cuando lo hay: mientras el bin se va yendo
+// -"por el momento sigue apareciendo pero cada vez menos" [Alexis, 06/11]- la pared
+// muestra pallets y nada mas, y el dia que se cargue un bin suelto lo dice.
+//
+// Un rotulo fijo era la alternativa, y es lo que habia: decia "bins" siempre, de modo
+// que la pared conto pallets y potes como bins durante meses.
+const FORMAS_YOGUR = [
+  { clave: 'pallets', titulo: 'Yogures · pallets', uno: 'pallet', varios: 'pallets' },
+  { clave: 'bins', titulo: 'Yogures · bins', uno: 'bin', varios: 'bins' },
+  { clave: 'cajas', titulo: 'Yogures · cajas de potes', uno: 'caja de potes', varios: 'cajas de potes' },
+]
+
 function pintarYogur(y) {
-  $('#yogur-bins').textContent = fmt(y.bins)
-  // El conteo de bins es exacto; los sachets y los kilos salen de multiplicar por un
-  // valor que el cliente confirmo que varia. El "≈" evita que un numero de pared se
-  // lea como medido.
+  const hubo = FORMAS_YOGUR.filter((f) => y[f.clave] > 0)
+  // CUAL ES LA PRINCIPAL SE DECIDE POR UNIDADES, NO POR RECIPIENTES. Comparar 4 pallets
+  // contra 12 cajas de potes y quedarse con las cajas seria decir que el dia fue de
+  // potes, cuando los 4 pallets son 4.200 sachets y las 12 cajas son 288 potes. Es
+  // exactamente el error que esta funcion viene a arreglar, un escalon mas arriba.
+  const unidadesDe = (clave) =>
+    y.detalle.filter((s) => s.forma === clave).reduce((n, s) => n + s.unidades, 0)
+  // Sin produccion todavia, la pared muestra el cero de la forma que domina hoy en la
+  // fabrica, que es el pallet. Sin este caso el reduce se quedaria sin de que elegir.
+  const principal = hubo.length
+    ? hubo.reduce((a, b) => (unidadesDe(b.clave) > unidadesDe(a.clave) ? b : a))
+    : FORMAS_YOGUR[0]
+
+  $('#yogur-titulo').textContent = principal.titulo
+  $('#yogur-n').textContent = fmt(y[principal.clave])
+
+  // El "≈" es SOLO del bin. Las cajas de un pallet se CUENTAN -70 x 15 que alguien
+  // armo-, asi que marcar ese numero como aproximado seria mentir para el otro lado.
+  // Lo que sigue siendo estimado es cuantos sachets entran en un bin.
+  const aprox = y.bins > 0 ? '≈ ' : ''
   $('#yogur-unidades').textContent =
-    `≈ ${fmt(y.unidades)} sachets` + (y.kilos ? ` · ≈ ${fmt(Math.round(y.kilos))} kg` : '')
+    `${aprox}${fmt(y.unidades)} sachets` + (y.kilos ? ` · ${aprox}${fmt(Math.round(y.kilos))} kg` : '')
+
+  // Los sabores, solo los de la forma que se esta mostrando grande: mezclarlos con los
+  // de otra forma haria que las partes no cierren con el total de arriba.
   $('#yogur-sabores').replaceChildren(
-    ...y.detalle.map((s) => el('div', null, `${fmt(s.bins)} ${s.sabor}`))
+    ...y.detalle
+      .filter((s) => s.forma === principal.clave)
+      .map((s) => el('div', null, `${fmt(s.n)} ${s.sabor}`))
   )
+
+  const otras = hubo.filter((f) => f !== principal)
+  const linea = $('#yogur-otras')
+  linea.hidden = otras.length === 0
+  // UN solo "+", adelante de todo: es "ademas de lo de arriba, esto", no una suma de
+  // terminos. Con un "+" por forma la linea decia "+ 1 bin · + 12 cajas de potes".
+  linea.textContent =
+    '+ ' + otras.map((f) => `${fmt(y[f.clave])} ${y[f.clave] === 1 ? f.uno : f.varios}`).join(' · ')
 }
 
 function pintarCircuito(d) {

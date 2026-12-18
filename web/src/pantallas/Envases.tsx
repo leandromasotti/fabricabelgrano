@@ -77,7 +77,11 @@ export function Envases() {
             <table className="w-full border-collapse text-[13.5px]">
               <thead>
                 <tr className="border-b border-borde">
-                  {['Producto', 'Sachets por bin', 'Kilos c/u', 'Total', 'Bins cargados', '', ''].map(
+                  {/* "Cargas" y no "Bins cargados": cuenta TODO lo registrado con ese
+                      sabor —pallets, bins y cajas de potes—, que es justo lo que
+                      completar el peso va a rellenar. Desde que el yogur sale en
+                      pallets, llamarlos bins era falso. */}
+                  {['Producto', 'Sachets por bin', 'Kilos c/u', 'Total', 'Cargas', '', ''].map(
                     (h, i) => (
                       <th
                         key={h || i}

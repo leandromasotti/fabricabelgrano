@@ -124,6 +124,10 @@
     .yogur-caja .yn { font-size: 4.6vh; font-weight: 800; line-height: 1.05; }
     .yogur-caja .yu { font-size: 1.6vh; color: var(--leche-2); font-weight: 700; }
     .yogur-caja .ys { font-size: 1.4vh; color: var(--tenue); margin-top: .4vh; line-height: 1.5; }
+    /* Lo que salio de OTRA forma que la principal. Mas tenue todavia que los sabores:
+       durante la transicion del bin al pallet es la excepcion, y tiene que leerse
+       como tal. */
+    .yogur-caja .yo { font-size: 1.3vh; color: var(--tenue); opacity: .75; margin-top: .4vh; }
     .gran-total { text-align: center; }
     .gran-total .n { font-size: 8vh; font-weight: 800; line-height: 1; }
     .gran-total .t { font-size: 1.5vh; color: var(--tenue); text-transform: uppercase; letter-spacing: .15vh; }
@@ -233,11 +237,18 @@
           <div class="marcas" id="marcas"></div>
           <div class="leyenda" id="leyenda-leche"></div>
         </div>
+        <!-- El rotulo y el numero grande NO son fijos. Pallets, bins y cajas de potes
+             son tres formas de medir la misma produccion y no se suman: se muestra
+             grande la que mas hubo hoy, el rotulo dice cual es, y lo demas baja a una
+             linea chica que solo aparece cuando lo hay. Ver pintarYogur.
+             Decia "Yogures · bins" fijo, y lo siguio diciendo meses despues de que el
+             yogur empezara a salir en pallets. -->
         <div class="yogur-caja" id="sec-yogur">
-          <div class="yt">Yogures · bins</div>
-          <div class="yn" id="yogur-bins">0</div>
+          <div class="yt" id="yogur-titulo">Yogures</div>
+          <div class="yn" id="yogur-n">0</div>
           <div class="yu" id="yogur-unidades">0 sachets</div>
           <div class="ys" id="yogur-sabores"></div>
+          <div class="yo" id="yogur-otras" hidden></div>
         </div>
       </div>
     </div>

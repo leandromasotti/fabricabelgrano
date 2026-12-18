@@ -108,7 +108,15 @@ export interface ResumenReporte {
   tinas: number
   pallets: number
   litros: number
+  /**
+   * Las tres formas del yogur van POR SEPARADO y no se suman: un pallet son 70 cajas
+   * contadas, un bin es un recipiente de ~500 sachets estimado y una caja de potes son
+   * 24 potes. Lo unico comparable entre las tres son las unidades.
+   */
+  yogur_pallets: number
   yogur_bins: number
+  /** Cajas de potes, no cargas: tres cargas de 12 cajas son 36. */
+  yogur_cajas: number
   yogur_unidades: number
   en_sal: number
   /** Mediana, no promedio: una tina marcada al otro día no puede mover este número. */
@@ -146,7 +154,10 @@ export interface FilaLecheria {
 export interface FilaYogur {
   marca: string
   sabor: string
-  bins: number
+  /** En que salio: pallets | bins | cajas. Ver formaDelYogur en el servidor. */
+  forma: 'pallets' | 'bins' | 'cajas'
+  /** Pallets, bins o CAJAS de potes, segun `forma`. Nunca la suma de las tres. */
+  n: number
   unidades: number
   kilos: number
 }

@@ -1103,6 +1103,27 @@ app.get('/api/registros.csv', async (req, res) => {
 // 60 de 65 a ojo: cuatro opciones es un toque y es honesto sobre la precisión que tiene.
 const LLENADOS = [100, 75, 50, 25]
 
+// En que viene una carga de yogur. Son tres formas de medir la misma produccion y no se
+// mezclan entre si: un pallet son 70 cajas CONTADAS, un bin es un recipiente de ~500
+// sachets que alguien MIRA, y una caja de potes son 24 potes de 180 g. Un total que
+// dijera "14 bultos" no significaria nada.
+//
+// Se deduce de los datos y no de un campo aparte: el pote lo dice el producto, y entre
+// bin y pallet decide cuantos bultos tiene el formato -el bin es el de un solo bulto-.
+// Una carga sin envase es un bin de los de antes.
+//
+// ESTA REGLA VIVE ACA ARRIBA Y NO ADENTRO DE /api/yogur, QUE ES DONDE NACIO, porque el
+// tablero de la pared necesita exactamente la misma. Mientras la tuvo escrita por su
+// cuenta -un COUNT(*) sin distinguir nada, rotulado "bins"- la pared conto los pallets
+// y las cajas de potes como si fueran bins, y siguio diciendo "bins" meses despues de
+// que el yogur pasara a salir en pallets.
+const formaDelYogur = (r) =>
+  r.presentacion === 'caja'
+    ? 'cajas'
+    : r.envase_id == null || r.bultos_por_pallet === 1
+      ? 'bins'
+      : 'pallets'
+
 const qYogur = {
   porClientId: db.prepare('SELECT id FROM registros_yogur WHERE client_id = ?'),
   // Los kilos ya NO salen de un subselect a `productos.kilos_por_unidad`: con el envase,
@@ -1416,24 +1437,10 @@ app.get('/api/yogur', async (req, res) => {
   // El desglose por marca+sabor, para que el yogurtero vea cómo viene sin tener que
   // contar la lista. Se arma en JS y no en SQL porque acá ya están todas las filas del
   // día: en lechería no, que está paginado, y por eso allá va como consulta.
-  // En qué viene cada carga. Son tres formas de medir la misma producción y no se
-  // mezclan entre sí: un pallet son 70 cajas, un bin es un recipiente de ~500 sachets y
-  // una caja de potes son 24 potes de 180 g. Un total que dijera "14 bultos" no
-  // significaría nada.
-  //
-  // Se deduce de los datos y no de un campo aparte: el pote lo dice el producto, y entre
-  // bin y pallet decide cuántos bultos tiene el formato — el bin es el de un solo bulto.
-  // Una carga sin envase es un bin de los de antes.
-  const comoViene = (r) =>
-    r.presentacion === 'caja'
-      ? 'cajas'
-      : r.envase_id == null || r.bultos_por_pallet === 1
-        ? 'bins'
-        : 'pallets'
 
   const porMarcaProducto = new Map()
   for (const r of vivos) {
-    const unidad = comoViene(r)
+    const unidad = formaDelYogur(r)
     // La forma entra en la clave: el mismo sabor puede salir hoy en pallet y en bin, y
     // sumarlos en una fila daría un número que no es ni de una cosa ni de la otra.
     const clave = `${r.marca}\u0000${r.producto}\u0000${unidad}`
@@ -1447,9 +1454,9 @@ app.get('/api/yogur', async (req, res) => {
     porMarcaProducto.set(clave, acc)
   }
 
-  const bins = vivos.filter((r) => comoViene(r) === 'bins')
-  const pallets = vivos.filter((r) => comoViene(r) === 'pallets')
-  const potes = vivos.filter((r) => comoViene(r) === 'cajas')
+  const bins = vivos.filter((r) => formaDelYogur(r) === 'bins')
+  const pallets = vivos.filter((r) => formaDelYogur(r) === 'pallets')
+  const potes = vivos.filter((r) => formaDelYogur(r) === 'cajas')
 
   res.json({
     fecha,
@@ -2967,15 +2974,6 @@ const qTab = {
       FROM recepciones
      WHERE anulado = 0 AND date(fecha_hora, 'localtime') = ?
   `),
-  yogurHoy: db.prepare(`
-    SELECT p.nombre AS sabor, COUNT(*) AS bins,
-           COALESCE(SUM(y.unidades), 0) AS unidades, SUM(y.kilos) AS kilos
-      FROM registros_yogur y
-      JOIN productos p ON p.id = y.producto_id
-     WHERE y.anulado = 0 AND date(y.fecha_hora, 'localtime') = ?
-     GROUP BY p.id
-     ORDER BY unidades DESC
-  `),
   producidoHoy: db.prepare(`
     SELECT q.nombre AS queso, COUNT(*) AS tinas, SUM(t.cantidad) AS piezas
       FROM tinas t
@@ -3124,13 +3122,39 @@ app.get('/api/tablero', async (_req, res) => {
       }
     })(),
 
+    // LAS TRES FORMAS NO SE SUMAN: ver formaDelYogur. Van las tres por separado y la
+    // pared decide cual muestra grande, porque cual domina cambia con los meses -el bin
+    // "por el momento sigue apareciendo pero cada vez menos" [Alexis, 06/11]- y un
+    // rotulo fijo seria mentira la mitad del tiempo. Fue exactamente lo que paso: la
+    // pared siguio diciendo "bins" cuando el yogur ya salia en pallets.
+    //
+    // Sale de qYogur.delDia, la MISMA consulta que alimenta la tablet del yogurtero, y
+    // no de un COUNT(*) propio: son decenas de filas por dia, y a cambio la pared no
+    // puede discrepar con la pantalla que tiene al lado.
     yogur: await (async () => {
-      const detalle = await qTab.yogurHoy.all(hoy)
+      const vivos = (await qYogur.delDia.all(hoy)).filter((r) => !r.anulado)
+      const deForma = (f) => vivos.filter((r) => formaDelYogur(r) === f)
+      // El desglose por sabor lleva la forma ADENTRO de la clave: el mismo sabor puede
+      // salir hoy en pallet y en bin, y una fila que los sume no es de ninguna de las dos.
+      const porSabor = new Map()
+      for (const r of vivos) {
+        const forma = formaDelYogur(r)
+        const clave = `${r.producto}\u0000${forma}`
+        const acc = porSabor.get(clave) ?? { sabor: r.producto, forma, n: 0, unidades: 0, kilos: 0 }
+        // De una carga de potes lo que se cuenta son las CAJAS: contar registros diria
+        // "3 Pote vainilla" cuando fueron 3 cargas de 12 cajas.
+        acc.n += forma === 'cajas' ? (r.cajas ?? 0) : 1
+        acc.unidades += r.unidades
+        acc.kilos += r.kilos ?? 0
+        porSabor.set(clave, acc)
+      }
       return {
-        detalle,
-        bins: detalle.reduce((n, r) => n + r.bins, 0),
-        unidades: detalle.reduce((n, r) => n + r.unidades, 0),
-        kilos: detalle.reduce((n, r) => n + (r.kilos ?? 0), 0),
+        detalle: [...porSabor.values()].sort((a, b) => b.unidades - a.unidades),
+        pallets: deForma('pallets').length,
+        bins: deForma('bins').length,
+        cajas: deForma('cajas').reduce((n, r) => n + (r.cajas ?? 0), 0),
+        unidades: vivos.reduce((n, r) => n + r.unidades, 0),
+        kilos: vivos.reduce((n, r) => n + (r.kilos ?? 0), 0),
       }
     })(),
 
@@ -3254,15 +3278,25 @@ const qRep = {
      GROUP BY q.id
      ORDER BY piezas DESC
   `),
+  // Agrupa por los INGREDIENTES de la forma -presentacion, formato, bultos del
+  // formato- y no por la forma: la regla de que es un pallet y que es un bin esta
+  // escrita una sola vez, en formaDelYogur, y el SQL no la repite. Son pocos grupos
+  // (marca x sabor x formato) y arriba se vuelven a juntar por forma.
+  //
+  // Antes esto era un COUNT(*) llamado `bins`, y el reporte de un mes decia "Bins de
+  // yogur: 44" cuando 38 de esos 44 eran pallets.
   yogur: db.prepare(`
-    SELECT m.nombre AS marca, p.nombre AS sabor,
-           COUNT(*) AS bins, COALESCE(SUM(y.unidades), 0) AS unidades, SUM(y.kilos) AS kilos
+    SELECT m.nombre AS marca, p.nombre AS sabor, p.presentacion,
+           y.envase_id, e.bultos_por_pallet,
+           COUNT(*) AS n, COALESCE(SUM(y.cajas), 0) AS cajas,
+           COALESCE(SUM(y.unidades), 0) AS unidades, SUM(y.kilos) AS kilos
       FROM registros_yogur y
       JOIN marcas    m ON m.id = y.marca_id
       JOIN productos p ON p.id = y.producto_id
+      LEFT JOIN envases e ON e.id = y.envase_id
      WHERE y.anulado = 0
        AND date(y.fecha_hora, 'localtime') BETWEEN ? AND ?
-     GROUP BY m.id, p.id
+     GROUP BY m.id, p.id, p.presentacion, y.envase_id, e.bultos_por_pallet
      ORDER BY unidades DESC
   `),
   lecheria: db.prepare(`
@@ -3339,6 +3373,8 @@ app.get('/api/reportes', async (req, res) => {
   // dia uno para atras y deja el ultimo afuera del rango. El resultado era que el
   // total del reporte no incluia el dia de hoy y no coincidia con los graficos, que
   // suman por SQL. Con 'T00:00:00' se parsea como medianoche LOCAL y cierra.
+  const crudasYogur = await qRep.yogur.all(desde, hasta)
+
   const dias = []
   for (
     let d = new Date(`${desde}T00:00:00`);
@@ -3357,6 +3393,23 @@ app.get('/api/reportes', async (req, res) => {
 
   const rendimiento = await qRep.rendimiento.all(desde, hasta, queso, queso)
 
+  // El yogur, ya juntado por forma. Una sola llamada: antes se pedia la misma consulta
+  // TRES veces en este mismo handler.
+  const yogur = (() => {
+    const acum = new Map()
+    for (const r of crudasYogur) {
+      const forma = formaDelYogur(r)
+      const clave = `${r.marca}\u0000${r.sabor}\u0000${forma}`
+      const a = acum.get(clave) ?? { marca: r.marca, sabor: r.sabor, forma, n: 0, unidades: 0, kilos: 0 }
+      // De los potes se cuentan las CAJAS; de lo demas, los recipientes.
+      a.n += forma === 'cajas' ? r.cajas : r.n
+      a.unidades += r.unidades
+      a.kilos += r.kilos ?? 0
+      acum.set(clave, a)
+    }
+    return [...acum.values()].sort((a, b) => b.unidades - a.unidades)
+  })()
+
   // Umbral de "marcado tarde": mas de 12 h entre producir y salar no es un tiempo de
   // proceso, es un olvido. Provisorio hasta saber el intervalo real (pregunta nueva).
   const TARDE = 12 * 60
@@ -3373,8 +3426,13 @@ app.get('/api/reportes', async (req, res) => {
       tinas: rendimiento.reduce((n, r) => n + r.tinas, 0),
       pallets: dias.reduce((n, d) => n + d.pallets, 0),
       litros: dias.reduce((n, d) => n + d.litros, 0),
-      yogur_bins: (await qRep.yogur.all(desde, hasta)).reduce((n, r) => n + r.bins, 0),
-      yogur_unidades: (await qRep.yogur.all(desde, hasta)).reduce((n, r) => n + r.unidades, 0),
+      // Tres cifras y no una: en un periodo largo SIEMPRE hay mezcla de formas, y
+      // sumarlas daria un numero que no es de nada. Lo unico que se puede sumar son
+      // los sachets, y eso es lo que el reporte muestra grande.
+      yogur_pallets: yogur.filter((r) => r.forma === 'pallets').reduce((n, r) => n + r.n, 0),
+      yogur_bins: yogur.filter((r) => r.forma === 'bins').reduce((n, r) => n + r.n, 0),
+      yogur_cajas: yogur.filter((r) => r.forma === 'cajas').reduce((n, r) => n + r.n, 0),
+      yogur_unidades: yogur.reduce((n, r) => n + r.unidades, 0),
       en_sal: (await qRep.enSalAhora.get(queso, queso)).n,
       minutos_a_sal: mediana,
       muestras_a_sal: tiempos.length,
@@ -3383,7 +3441,7 @@ app.get('/api/reportes', async (req, res) => {
     dias,
     rendimiento,
     lecheria: await qRep.lecheria.all(desde, hasta),
-    yogur: await qRep.yogur.all(desde, hasta),
+    yogur,
     // Orden canonico de los productos, independiente de lo que traiga el filtro.
     // El color de cada tipo de leche se asigna por esta lista y no por el orden de
     // aparicion: si cambiar el rango repintara las series, comparar dos periodos
