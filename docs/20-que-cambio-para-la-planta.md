@@ -6,6 +6,11 @@ programación para leerlo.
 Cubre lo que entró entre el **14 y el 18 de diciembre**. Si algo de esto ya lo venían
 viendo, es porque entró en una actualización anterior de esos mismos días.
 
+> **Hay dos actualizaciones el 18.** La de la mañana ya está instalada. La de la tarde
+> trae lo que Alexis pidió por audio al mediodía, y **hay que instalarla igual que la
+> otra**: doble clic en `3-ACTUALIZAR.cmd`. Lo que entra con esa segunda está marcado
+> abajo como *(nuevo el 18 a la tarde)*.
+
 ---
 
 ## Primero: tres cosas que hay que hacer a mano
@@ -149,6 +154,65 @@ sale mientras se carga**, no al guardar: ahí todavía se puede mirar el ticket 
 Antes había que saberse la dirección de memoria. Ahora aparece como una tarjeta más en
 la pantalla de inicio.
 
+### Lo que sobra al final de la producción, en yogures
+
+*(nuevo el 18 a la tarde)*
+
+Esto es lo que Alexis pidió: *"a veces me sale una caja con 10 litros, 20 litros... agarro
+un cajón y lo meto todo en un cajón, entonces yo tendría que poder cargar esos 20 litros
+solos"*.
+
+Lo que sobra al final no son **cajas de menos**: es **una caja con menos adentro**. Hasta
+ahora, en yogures el botón de corregir sólo dejaba decir cuántas cajas entraron, así que
+ese sobrante no había manera de cargarlo.
+
+Ahora el teclado de corrección pregunta **las dos cosas**. Para cargar una sola caja con
+20 sachets:
+
+1. En el cartón verde, tocar **"No fue un pallet completo"**.
+2. Teclear **1** (la caja).
+3. Tocar **"Cambiar unidades por caja"**.
+4. Teclear **20**.
+5. **LISTO**, y elegir por qué salió menos.
+
+Se hace **de una sola vez**: lo que se teclea en la primera pregunta no se pierde al pasar
+a la segunda. Lechería ya tenía este botón, pero también obligaba a hacerlo en dos vueltas;
+ahora las dos pantallas funcionan igual.
+
+Un detalle que cambió junto con esto: un pallet con todas sus cajas pero con **menos
+unidades adentro de cada una** también cuenta como pallet corto, así que también pregunta
+el motivo. Antes sólo preguntaba cuando faltaban cajas.
+
+### Se puede anular una carga de yogur más tarde
+
+*(nuevo el 18 a la tarde)*
+
+Hasta ahora, una carga de yogur mal hecha sólo se podía deshacer **dentro de los 60
+segundos**, desde la misma tablet. Pasado eso no había arreglo por ningún lado. Lechería
+sí tenía dónde hacerlo; el yogur no.
+
+En el escritorio hay una entrada nueva de menú: **Consulta de yogures**. Muestra las
+cargas del día —con cuál salió corta y por qué— y tiene un botón **Anular** en cada una.
+Las anuladas no desaparecen: quedan tachadas, para que se vea qué pasó.
+
+**Ojo con una cosa:** esto todavía **no es** el "usuario administrador con clave" que
+pidió Alexis. Por ahora la pantalla la puede usar cualquiera que entre al escritorio,
+igual que la de lechería. Lo de la clave es un trabajo aparte y falta decidir si va a
+corregir desde la computadora de la oficina o parado frente a la tablet en la planta.
+
+### Se puede borrar lo que se cargó mal en Maestros
+
+*(nuevo el 18 a la tarde)*
+
+Si alguien crea un sabor, un cliente o un operario con el nombre mal escrito, hasta ahora
+lo único que se podía hacer era darlo de baja: quedaba para siempre en la lista, en gris,
+al lado de los buenos.
+
+Ahora, **si nunca se usó**, aparece un botón **Borrar** y desaparece de verdad. Si ya
+tiene producción cargada, ese botón **no aparece**: ahí sigue siendo dar de baja, que lo
+saca de las tablets sin tocar el historial. Eso es a propósito — borrar algo que ya tiene
+producción encima rompería los registros de meses anteriores.
+
 ---
 
 ## Lo que se arregló
@@ -164,6 +228,19 @@ abajo. Vale para los seis sectores.
 junto: un día con 4 pallets, 1 bin y 12 cajas de potes mostraba "6". Ahora muestra la
 forma que más se produjo —casi siempre pallets—, lo dice en el rótulo, y lo demás va en
 una línea chica abajo. Lo mismo en los informes.
+
+**Del "No fue un pallet completo" de yogures no se podía volver.** *(arreglado el 18 a la
+tarde.)* El que entraba a corregir y se arrepentía —porque el pallet al final estaba
+completo, o porque tocó el botón sin querer— no tenía cómo volver al cartón de DESHACER.
+Lo único que parecía una salida era **Cambiar**, que no deshace nada: volvía al principio
+y **dejaba el pallet cargado como completo**. Ahora hay un botón **"Volver sin cambiar"**,
+y mientras se está corrigiendo el botón **Cambiar** no aparece, para que nadie salga por
+donde no es. Lechería ya tenía el botón de volver, pero también le sacamos el **Cambiar**
+por lo mismo.
+
+**En lechería, el historial no decía de cuánto era el pallet.** *(arreglado el 18 a la
+tarde.)* Decía "12 × 12" y había que acordarse de que el formato eran 70 bultos para
+entender que faltó casi todo. Ahora dice **"12 de 70 bultos"**, igual que el de yogures.
 
 **El Excel salía en una sola columna y el PDF recortaba las entregas.**
 
