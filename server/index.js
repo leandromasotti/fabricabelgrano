@@ -831,7 +831,12 @@ const qPallet = {
            -- envase y sirve para una sola cosa: saber si el pallet fue completo o no.
            r.bultos, r.unidades_por_bulto,
            o.nombre AS operario, m.nombre AS marca, p.nombre AS producto,
-           e.nombre AS envase, e.bultos_por_pallet AS bultos_formato
+           e.nombre AS envase, e.bultos_por_pallet AS bultos_formato,
+           -- Lo mismo para las unidades por bulto, que son la otra mitad de lo que
+           -- se puede corregir: sin el numero del formato, la pantalla no puede
+           -- saber si el operario lo toco y termina mostrando "12 x 12" sin decir
+           -- respecto de que.
+           e.unidades_por_bulto AS unidades_formato
       FROM registros_pallet r
       JOIN operarios o ON o.id = r.operario_id
       JOIN marcas    m ON m.id = r.marca_id
@@ -845,7 +850,12 @@ const qPallet = {
            -- envase y sirve para una sola cosa: saber si el pallet fue completo o no.
            r.bultos, r.unidades_por_bulto,
            o.nombre AS operario, m.nombre AS marca, p.nombre AS producto,
-           e.nombre AS envase, e.bultos_por_pallet AS bultos_formato
+           e.nombre AS envase, e.bultos_por_pallet AS bultos_formato,
+           -- Lo mismo para las unidades por bulto, que son la otra mitad de lo que
+           -- se puede corregir: sin el numero del formato, la pantalla no puede
+           -- saber si el operario lo toco y termina mostrando "12 x 12" sin decir
+           -- respecto de que.
+           e.unidades_por_bulto AS unidades_formato
       FROM registros_pallet r
       JOIN operarios o ON o.id = r.operario_id
       JOIN marcas    m ON m.id = r.marca_id
@@ -863,7 +873,12 @@ const qPallet = {
     SELECT r.id, r.client_id, r.fecha_hora, r.origen, r.anulado, r.litros,
            r.bultos, r.unidades_por_bulto,
            o.nombre AS operario, m.nombre AS marca, p.nombre AS producto,
-           e.nombre AS envase, e.bultos_por_pallet AS bultos_formato
+           e.nombre AS envase, e.bultos_por_pallet AS bultos_formato,
+           -- Lo mismo para las unidades por bulto, que son la otra mitad de lo que
+           -- se puede corregir: sin el numero del formato, la pantalla no puede
+           -- saber si el operario lo toco y termina mostrando "12 x 12" sin decir
+           -- respecto de que.
+           e.unidades_por_bulto AS unidades_formato
       FROM registros_pallet r
       JOIN operarios o ON o.id = r.operario_id
       JOIN marcas    m ON m.id = r.marca_id

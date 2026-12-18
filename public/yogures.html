@@ -74,6 +74,15 @@
         </div>
         <div class="equivale" id="ajustar-equivale"></div>
         <div class="teclado" id="ajustar-teclado"></div>
+        <!-- LA SALIDA. Sin esto, el operario que entra acá y se arrepiente -porque el
+             pallet al final estaba completo, o porque toco el boton sin querer- no
+             tiene como volver al cartón de DESHACER: lo único que parece una salida es
+             "Cambiar", que tira todo y deja el pallet cargado como completo. Reportado
+             por Alexis el 18/12. Lechería ya lo tenía; esta pantalla nació después y se
+             quedó sin él. -->
+        <div class="acciones-ajuste">
+          <button class="btn-ajustar" id="btn-ajustar-cancelar">Volver sin cambiar</button>
+        </div>
       </div>
     </section>
 
@@ -82,11 +91,20 @@
     <section class="paso" id="paso-llenado" hidden>
       <p class="pregunta">¿Cuánto se llenó el bin?</p>
       <div class="opciones" id="op-llenados"></div>
+      <div class="acciones-ajuste">
+        <button class="btn-ajustar" id="btn-llenado-cancelar">Volver sin cambiar</button>
+      </div>
     </section>
 
     <section class="paso" id="paso-motivo" hidden>
       <p class="pregunta">¿Por qué salió menos?</p>
       <div class="opciones" id="op-motivos-yogur"></div>
+      <!-- Acá "volver" descarta TAMBIEN la cantidad que se acaba de teclear, y por eso
+           dice lo mismo que los otros dos: lo que el operario eligió no se guardó en
+           ningún lado hasta que elige el motivo. -->
+      <div class="acciones-ajuste">
+        <button class="btn-ajustar" id="btn-motivo-cancelar">Volver sin cambiar</button>
+      </div>
     </section>
 
     <section class="paso" id="paso-listo" hidden>

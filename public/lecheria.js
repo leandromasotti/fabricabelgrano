@@ -32,9 +32,18 @@ const mostrar = hacerPasos(
 // anotar ayer. Ver /dia.js.
 const dia = montarDia({ irA, alCambiar: refrescarHoy })
 
+// El único paso al que se llega DESDE la confirmación, con un pallet ya cargado
+// esperando una decisión. Ver por qué importa en el comentario de abajo.
+const PASOS_DE_CORRECCION = ['ajustar']
+
 function irA(paso) {
   mostrar(paso)
-  $('btn-reiniciar').hidden = paso === 'operario'
+  // "Cambiar" no aparece mientras se corrige: acá el pallet YA ESTÁ CARGADO y "Cambiar"
+  // no lo anula, así que el que lo toca buscando salir se queda con el pallet registrado
+  // como completo y sin el cartón de DESHACER. Esta pantalla tiene "Volver sin cambiar"
+  // desde siempre, pero está abajo del teclado y "Cambiar" está arriba de todo: alcanza
+  // para que alguien apurado salga por el lado que no es. Mismo criterio en yogures.
+  $('btn-reiniciar').hidden = paso === 'operario' || PASOS_DE_CORRECCION.includes(paso)
   dia.pintar(paso)
   pintarMigas([
     dia.etiqueta(),
@@ -142,7 +151,15 @@ function pintarConfirmacion() {
   if (u.litros) partes.push(`${u.litros.toLocaleString('es-AR')} L`)
   $('listo-detalle').textContent = partes.join(' · ')
   // Sin formato cargado no hay nada que ajustar: no se sabe cuanto es "completo".
-  $('btn-ajustar').hidden = !u.bultos
+  const boton = $('btn-ajustar')
+  boton.hidden = !u.bultos
+  // Ya corregido, el boton deja de ofrecer lo que ya se hizo. Con el texto fijo, el que
+  // volvia a entrar para retocar el numero leia "No fue un pallet completo" sobre un
+  // pallet que ya figuraba incompleto. Mismo criterio que yogures.
+  const comoElFormato =
+    u.bultos === est.envase?.bultos_por_pallet &&
+    u.unidades_por_bulto === est.envase?.unidades_por_bulto
+  boton.textContent = comoElFormato ? 'No fue un pallet completo' : 'Corregir el pallet'
 }
 
 function litrosDe(bultos, unidades) {
@@ -275,14 +292,24 @@ function fila(r, pendiente = false) {
   el.dataset.clientId = r.client_id ?? ''
   el.innerHTML = '<span class="h"></span><span class="q"></span><span class="op"></span>'
   el.querySelector('.h').textContent = hhmm(r.fecha_hora)
-  // El "15 × 18" solo se muestra cuando el pallet NO fue el formato completo: ponerlo
-  // en todas las filas convierte en ruido lo que justamente hay que poder distinguir.
-  const incompleto =
-    r.bultos && r.bultos_formato && r.bultos !== r.bultos_formato
-      ? ` · ${r.bultos} × ${r.unidades_por_bulto}`
-      : ''
-  el.querySelector('.q').textContent =
-    `${r.marca} · ${r.producto}` + (r.envase ? ` · ${r.envase}` : '') + incompleto
+  // Lo excepcional se escribe y lo normal no: ponerlo en todas las filas convierte en
+  // ruido lo que justamente hay que poder distinguir. Mismo criterio que yogures.
+  //
+  // Y SE DICE RESPECTO DE QUE. Antes esto decía "12 × 12" y había que acordarse de que el
+  // formato eran 40 bultos para entender que faltó casi todo el pallet; la fila de al
+  // lado, con un pallet completo, no mostraba ningún número con el que comparar. Yogures
+  // ya decía "12 de 70 cajas" y es lo que se lee sin saber nada de antes.
+  const partes = [r.marca, r.producto]
+  if (r.envase) partes.push(r.envase)
+  if (r.bultos && r.bultos_formato && r.bultos !== r.bultos_formato) {
+    partes.push(`${r.bultos} de ${r.bultos_formato} bultos`)
+  }
+  // Las unidades por bulto son la otra cosa que se puede corregir, y van aparte: un
+  // pallet puede tener los 40 bultos completos y traer 18 unidades en vez de 12.
+  if (r.unidades_por_bulto && r.unidades_formato && r.unidades_por_bulto !== r.unidades_formato) {
+    partes.push(`${r.unidades_por_bulto} por bulto`)
+  }
+  el.querySelector('.q').textContent = partes.join(' · ')
   el.querySelector('.op').textContent = r.operario
   return el
 }
@@ -299,7 +326,22 @@ function agregarFila(r, pendiente) {
 // operario tiene que ver en la lista lo mismo que acaba de confirmar en pantalla.
 function actualizarFila(r) {
   const vieja = $('lista-hoy').querySelector(`[data-client-id="${r.client_id}"]`)
-  if (vieja) vieja.replaceWith(fila({ ...r, bultos_formato: est.envase?.bultos_por_pallet }, true))
+  if (!vieja) return
+  // PENDIENTE ES NO TENER `id`, no "se acaba de tocar". Esto pasaba `true` siempre, asi
+  // que un pallet ya guardado quedaba pintado como si estuviera esperando sincronizar.
+  // Con red no se notaba -el refresco lo repintaba enseguida-, pero sin red, que es
+  // cuando ese estilo es la unica informacion que hay, quedaba mintiendo hasta que
+  // volviera la conexion. Yogures ya usaba `!r.id`.
+  vieja.replaceWith(
+    fila(
+      {
+        ...r,
+        bultos_formato: est.envase?.bultos_por_pallet,
+        unidades_formato: est.envase?.unidades_por_bulto,
+      },
+      !r.id,
+    ),
+  )
 }
 
 // Se guarda aparte del DOM para poder sumarle de a uno sin red: cuando la tablet esta
@@ -375,7 +417,11 @@ $('btn-cambiar-campo').addEventListener('click', () =>
   abrirAjuste(ajuste.campo === 'bultos' ? 'unidades' : 'bultos')
 )
 $('btn-ajustar-cancelar').addEventListener('click', () => {
+  // Se descarta lo tecleado: el que se arrepiente espera el pallet como estaba, no un
+  // número a medio escribir esperándolo la próxima vez.
+  ajuste.valor = ''
   irA('listo')
+  clearInterval(est.timer)
   est.timer = cuentaRegresiva(VENTANA_DESHACER, $('deshacer-seg'), reiniciar)
 })
 $('btn-deshacer').addEventListener('click', deshacer)

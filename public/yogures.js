@@ -71,9 +71,21 @@ const esPote = (p) => p?.presentacion === 'caja'
 // cajas y un bin es un recipiente solo, y eso ya esta en los numeros del formato.
 const esBin = (e) => e?.bultos_por_pallet === 1
 
+// Los pasos a los que se llega DESDE la confirmación, con un registro ya cargado
+// esperando una decisión. No son pasos de carga: son correcciones de algo que ya existe.
+const PASOS_DE_CORRECCION = ['ajustar', 'llenado', 'motivo']
+
 function irA(paso) {
   mostrar(paso)
-  $('btn-reiniciar').hidden = paso === 'operario'
+  // "CAMBIAR" NO APARECE MIENTRAS SE CORRIGE, y esa es la otra mitad del arreglo.
+  //
+  // En los pasos de carga es la salida buena: no hay nada registrado todavía, vuelve al
+  // principio y no se pierde más que lo tecleado. Pero acá el pallet YA ESTÁ CARGADO, y
+  // "Cambiar" no lo anula: el que lo toca buscando salir se queda con el pallet
+  // registrado como completo y sin el cartón de DESHACER, que es exactamente lo que
+  // reportó la planta. Mientras tanto era lo único arriba de la pantalla que parecía una
+  // salida. La de estos pasos es "Volver sin cambiar".
+  $('btn-reiniciar').hidden = paso === 'operario' || PASOS_DE_CORRECCION.includes(paso)
   dia.pintar(paso)
   pintarMigas([
     dia.etiqueta(),
@@ -681,6 +693,29 @@ $('btn-ajustar').addEventListener('click', () => {
   pintarAjuste()
   irA('ajustar')
 })
+
+// Volver al cartón sin tocar lo que se registró. Devuelve la ventana de DESHACER, que
+// había quedado congelada al entrar a corregir: si no se reanudara, el operario volvería
+// a una confirmación con el contador clavado y sin forma de deshacer de verdad.
+//
+// Descarta la corrección a medias a propósito. El que entra a "¿cuántas cajas entraron?",
+// teclea 40 y se arrepiente espera encontrar el pallet como estaba, no un 40 a medio
+// guardar esperándolo la próxima vez que abra.
+function volverALaConfirmacion() {
+  est.corrigiendo = null
+  est.ajusteStr = ''
+  est.llenadoElegido = null
+  irA('listo')
+  clearInterval(est.timer)
+  est.timer = cuentaRegresiva(VENTANA_DESHACER, $('deshacer-seg'), reiniciar)
+}
+
+// Los tres pasos de corrección salen por el mismo lado y con el mismo texto: desde la
+// confirmación son la misma cosa —"me equivoqué al entrar acá"— aunque pregunten
+// distinto.
+for (const id of ['btn-ajustar-cancelar', 'btn-llenado-cancelar', 'btn-motivo-cancelar']) {
+  $(id).addEventListener('click', volverALaConfirmacion)
+}
 
 $('btn-deshacer').addEventListener('click', deshacer)
 $('btn-seguir').addEventListener('click', () => {
