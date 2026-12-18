@@ -48,6 +48,14 @@ const est = {
   operario: null, marca: null, producto: null, envase: null, ultimo: null, timer: null,
   // Lo que se esta tecleando en el paso de cajas (solo potes).
   cajasStr: '',
+  // Cual de los dos numeros del pallet se esta corrigiendo: 'bultos' (cuantas cajas) o
+  // 'unidades' (cuantos sachets trae cada caja).
+  campoAjuste: 'bultos',
+  // Las dos cantidades MIENTRAS SE CORRIGE, que no son las guardadas: el operario puede
+  // tocar las dos antes de confirmar. Sin esto, pasar de una pregunta a la otra perdia
+  // lo recien tecleado y el sobrante del final -una caja con 20 adentro- habia que
+  // cargarlo en dos vueltas, con dos motivos, para una sola carga.
+  ajuste: { bultos: null, porBulto: null },
   // Lo que se esta tecleando al corregir un pallet que no se completo.
   ajusteStr: '',
   // El llenado elegido mientras se corrige un bin, antes de saber el motivo.
@@ -110,6 +118,8 @@ function reiniciar(conservarOperario = false) {
   est.envase = null
   est.cajasStr = ''
   est.ajusteStr = ''
+  est.campoAjuste = 'bultos'
+  est.ajuste = { bultos: null, porBulto: null }
   est.llenadoElegido = null
   est.corrigiendo = null
   // El dia vuelve a hoy junto con el nombre, y por la misma razon.
@@ -362,6 +372,12 @@ function pintarConfirmacion() {
         ? `${u.bultos} cajas`
         : `${u.bultos} de ${u.bultos_por_pallet} cajas`,
     )
+    // Las unidades por caja van aparte y solo cuando no son las del formato: un pallet
+    // puede tener las 70 cajas y traer 10 sachets en cada una.
+    const delFormato = est.envase?.unidades_por_bulto
+    if (u.unidades_por_bulto && delFormato && u.unidades_por_bulto !== delFormato) {
+      partes.push(`${u.unidades_por_bulto} por caja`)
+    }
   }
   // Sin "≈" cuando el numero se conto. Un pallet son 70 cajas de 15 que alguien armo:
   // marcarlo como aproximado seria mentir para el otro lado.
@@ -378,7 +394,10 @@ function pintarConfirmacion() {
   boton.textContent =
     forma === 'bin'
       ? (u.llenado === 100 ? 'No se llenó el bin' : 'Corregir el llenado')
-      : (u.bultos === u.bultos_por_pallet ? 'No fue un pallet completo' : 'Corregir las cajas')
+      : (u.bultos === u.bultos_por_pallet &&
+         u.unidades_por_bulto === est.envase?.unidades_por_bulto
+          ? 'No fue un pallet completo'
+          : 'Corregir el pallet')
 }
 
 // ---------------------------------------------------------------- el bin que no se lleno
@@ -460,19 +479,51 @@ async function guardarLlenado(llenado, motivo) {
 
 function pintarAjuste() {
   const u = est.ultimo
+  const esCajas = est.campoAjuste === 'bultos'
+  const comoSalen = u ? comoSeLlaman(u) : 'sachets'
   const v = $('ajustar-valor')
   v.textContent = est.ajusteStr || '0'
   v.classList.toggle('vacio', !est.ajusteStr)
-  $('ajustar-pregunta').textContent = `¿Cuántas cajas entraron? (el pallet lleva ${u?.bultos_por_pallet ?? '?'})`
+  // Entre parentesis va SIEMPRE lo que el formato dice, no lo que se cargó: es el numero
+  // contra el que el operario compara para saber si lo que teclea tiene sentido.
+  $('ajustar-pregunta').textContent = esCajas
+    ? `¿Cuántas cajas entraron? (el pallet lleva ${u?.bultos_por_pallet ?? '?'})`
+    : `¿Cuántos ${comoSalen} por caja? (la caja lleva ${est.envase?.unidades_por_bulto ?? '?'})`
+  $('ajustar-unidad').textContent = esCajas ? 'cajas' : `${comoSalen} c/u`
+  // Entre parentesis, lo que va a quedar en el OTRO numero si se confirma asi: puede ser
+  // lo que ya estaba o lo que el operario acaba de teclear antes de cambiar de pregunta.
+  $('btn-cambiar-campo').textContent = esCajas
+    ? `Cambiar unidades por caja (${est.ajuste.porBulto ?? '?'})`
+    : `Cambiar cantidad de cajas (${est.ajuste.bultos ?? '?'})`
 
   const n = Number(est.ajusteStr)
-  const kilos = kilosDe(est.envase, n, u?.unidades_por_bulto)
+  const bultos = esCajas ? n : est.ajuste.bultos
+  const porBulto = esCajas ? est.ajuste.porBulto : n
+  const kilos = kilosDe(est.envase, bultos, porBulto)
   $('ajustar-equivale').textContent =
-    n >= 1 && kilos
-      ? `${n} × ${u.unidades_por_bulto} = ${(n * u.unidades_por_bulto).toLocaleString('es-AR')} sachets · ${kilos.toLocaleString('es-AR')} kg`
+    n >= 1 && bultos && porBulto
+      ? `${bultos} × ${porBulto} = ${(bultos * porBulto).toLocaleString('es-AR')} ${comoSalen}` +
+        (kilos ? ` · ${kilos.toLocaleString('es-AR')} kg` : '')
       : ''
   const ok = $('ajustar-ok')
   if (ok) ok.disabled = !(n >= 1)
+}
+
+// Pasar de contar cajas a decir cuantos sachets trae la caja. El numero tecleado se
+// borra: son dos preguntas distintas y arrastrar el valor de una a la otra es como
+// empezar a escribir la segunda con el final de la primera.
+function cambiarCampoAjuste() {
+  // Lo tecleado se guarda en el campo que se estaba contestando antes de pasar al otro.
+  const n = Number(est.ajusteStr)
+  if (n >= 1) {
+    if (est.campoAjuste === 'bultos') est.ajuste.bultos = n
+    else est.ajuste.porBulto = n
+  }
+  est.campoAjuste = est.campoAjuste === 'bultos' ? 'unidades' : 'bultos'
+  // El teclado arranca vacio: son dos preguntas distintas y arrastrar el numero de una a
+  // la otra es empezar a escribir la segunda con el final de la primera.
+  est.ajusteStr = ''
+  pintarAjuste()
 }
 
 function teclaAjuste(valor) {
@@ -509,25 +560,39 @@ function armarTecladoAjuste() {
   ok.onclick = () => {
     const n = Number(est.ajusteStr)
     if (!(n >= 1)) return
-    // Un pallet que al final estaba completo no tiene nada que explicar.
-    if (n === est.ultimo?.bultos_por_pallet) return guardarBultos(n, null)
+    const u = est.ultimo
+    const esCajas = est.campoAjuste === 'bultos'
+    const bultos = esCajas ? n : est.ajuste.bultos
+    const porBulto = esCajas ? est.ajuste.porBulto : n
+    // Un pallet que al final estaba completo no tiene nada que explicar, y completo son
+    // LAS DOS COSAS: 70 cajas con 10 sachets adentro tambien salio corto.
+    const comoElFormato =
+      bultos === u?.bultos_por_pallet && porBulto === est.envase?.unidades_por_bulto
+    if (comoElFormato) return guardarCantidades(bultos, porBulto, null)
     irA('motivo')
   }
 
   t.append(borrar, cero, ok)
 }
 
-async function guardarBultos(bultos, motivo) {
+async function guardarCantidades(bultos, porBulto, motivo) {
   const u = est.ultimo
   if (!u) return
   irA('listo')
   // Se pinta antes de que conteste el servidor, igual que el llenado: el operario ya
   // tomo la decision y la pantalla tiene que reflejarla. Si falla, se avisa y se vuelve.
-  const antes = { bultos: u.bultos, unidades: u.unidades, kilos: u.kilos, motivo: u.motivo }
+  const antes = {
+    bultos: u.bultos,
+    unidades_por_bulto: u.unidades_por_bulto,
+    unidades: u.unidades,
+    kilos: u.kilos,
+    motivo: u.motivo,
+  }
   u.bultos = bultos
+  u.unidades_por_bulto = porBulto
   u.motivo = motivo?.nombre ?? null
-  u.unidades = bultos * (u.unidades_por_bulto ?? 0)
-  u.kilos = kilosDe(est.envase, bultos, u.unidades_por_bulto)
+  u.unidades = bultos * (porBulto ?? 0)
+  u.kilos = kilosDe(est.envase, bultos, porBulto)
   pintarConfirmacion()
   actualizarFila(u)
 
@@ -536,18 +601,28 @@ async function guardarBultos(bultos, motivo) {
     await fetch('/api/yogur/cantidades', {
       method: 'PUT',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ client_id: u.client_id, bultos, motivo_id: motivo?.id ?? null }),
+      body: JSON.stringify({
+        client_id: u.client_id,
+        bultos,
+        unidades_por_bulto: porBulto,
+        motivo_id: motivo?.id ?? null,
+      }),
     }).then((r) => { if (!r.ok) throw new Error('rechazado') })
     refrescarHoy()
   } catch {
     // Sin red el registro todavia esta en la cola: se corrige ahi. El alta acepta
-    // `bultos`, asi que cuando sincronice llega ya con la cantidad correcta.
-    const ajustado = cola.actualizar(u.client_id, { bultos, motivo_id: motivo?.id ?? null })
+    // `bultos` y `unidades_por_bulto`, asi que cuando sincronice llega ya con las dos
+    // cantidades correctas.
+    const ajustado = cola.actualizar(u.client_id, {
+      bultos,
+      unidades_por_bulto: porBulto,
+      motivo_id: motivo?.id ?? null,
+    })
     if (!ajustado) {
       Object.assign(u, antes)
       pintarConfirmacion()
       actualizarFila(u)
-      alert('No se pudo corregir las cajas: sin conexión. Probá de nuevo cuando vuelva.')
+      alert('No se pudo corregir el pallet: sin conexión. Probá de nuevo cuando vuelva.')
     }
   }
 }
@@ -585,7 +660,10 @@ function fila(r, pendiente = false) {
       : forma === 'pallet'
         ? (r.bultos === r.bultos_por_pallet
             ? `${r.bultos} cajas · ${r.unidades}`
-            : `${r.bultos} de ${r.bultos_por_pallet} cajas · ${r.unidades}`)
+            : `${r.bultos} de ${r.bultos_por_pallet} cajas · ${r.unidades}`) +
+          (r.unidades_por_bulto && r.unidades_formato && r.unidades_por_bulto !== r.unidades_formato
+            ? ` · ${r.unidades_por_bulto} por caja`
+            : '')
         : (r.llenado ?? 100) === 100
           ? `${r.unidades}`
           : `${COMO_SE_DICE[r.llenado] ?? `${r.llenado}%`} · ${r.unidades}`
@@ -600,7 +678,15 @@ function fila(r, pendiente = false) {
 function actualizarFila(r) {
   const lista = $('lista-hoy')
   const vieja = [...lista.children].find((el) => el.dataset.clientId === r.client_id)
-  if (vieja) lista.replaceChild(fila(r, !r.id), vieja)
+  // `unidades_formato` lo trae el servidor en el refresco, pero esta fila se repinta
+  // antes de que conteste: sin el, la correccion de unidades por caja no se veria hasta
+  // el proximo refresco.
+  if (vieja) {
+    lista.replaceChild(
+      fila({ ...r, unidades_formato: est.envase?.unidades_por_bulto }, !r.id),
+      vieja,
+    )
+  }
 }
 
 // Igual que en lecheria: se guarda aparte del DOM para poder sumarle de a uno sin red.
@@ -674,11 +760,16 @@ armarTecladoAjuste()
 pintarLlenados()
 // El mismo paso de motivo sirve para las dos correcciones, porque la pregunta es la
 // misma: por que salio menos de lo que tenia que salir.
-botones($('op-motivos-yogur'), catalogo.motivos_yogur ?? [], (mo) =>
-  est.corrigiendo === 'bultos'
-    ? guardarBultos(Number(est.ajusteStr), mo)
-    : guardarLlenado(est.llenadoElegido, mo),
-)
+botones($('op-motivos-yogur'), catalogo.motivos_yogur ?? [], (mo) => {
+  if (est.corrigiendo !== 'bultos') return guardarLlenado(est.llenadoElegido, mo)
+  const n = Number(est.ajusteStr)
+  const esCajas = est.campoAjuste === 'bultos'
+  return guardarCantidades(
+    esCajas ? n : est.ajuste.bultos,
+    esCajas ? est.ajuste.porBulto : n,
+    mo,
+  )
+})
 
 $('btn-ajustar').addEventListener('click', () => {
   // La cuenta regresiva se corta: corregir no es "deshacer", y que el registro se cierre
@@ -689,7 +780,14 @@ $('btn-ajustar').addEventListener('click', () => {
     return irA('llenado')
   }
   est.corrigiendo = 'bultos'
+  est.campoAjuste = 'bultos'
   est.ajusteStr = ''
+  // Se arranca de lo que el pallet tiene AHORA, no del formato: entrar por segunda vez a
+  // retocar un pallet ya corregido no tiene que devolverlo a los numeros de fabrica.
+  est.ajuste = {
+    bultos: est.ultimo?.bultos ?? null,
+    porBulto: est.ultimo?.unidades_por_bulto ?? null,
+  }
   pintarAjuste()
   irA('ajustar')
 })
@@ -704,6 +802,8 @@ $('btn-ajustar').addEventListener('click', () => {
 function volverALaConfirmacion() {
   est.corrigiendo = null
   est.ajusteStr = ''
+  est.campoAjuste = 'bultos'
+  est.ajuste = { bultos: null, porBulto: null }
   est.llenadoElegido = null
   irA('listo')
   clearInterval(est.timer)
@@ -716,6 +816,7 @@ function volverALaConfirmacion() {
 for (const id of ['btn-ajustar-cancelar', 'btn-llenado-cancelar', 'btn-motivo-cancelar']) {
   $(id).addEventListener('click', volverALaConfirmacion)
 }
+$('btn-cambiar-campo').addEventListener('click', cambiarCampoAjuste)
 
 $('btn-deshacer').addEventListener('click', deshacer)
 $('btn-seguir').addEventListener('click', () => {

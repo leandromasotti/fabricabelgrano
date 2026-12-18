@@ -139,7 +139,11 @@ async function registrar() {
 // toque de mas por el 1% que no lo es. Se registra el pallet completo y, si no lo fue,
 // se corrige desde la misma confirmacion, dentro de la ventana que ya existe.
 
-const ajuste = { campo: 'bultos', valor: '' }
+// Lo que se esta corrigiendo. `bultos` y `unidades` son las dos cantidades EN EDICION,
+// que no son todavia las guardadas: el operario puede tocar las dos antes de confirmar.
+// Sin eso, pasar de una pregunta a la otra perdia lo recien tecleado, y cargar el
+// sobrante del final -un solo cajon con 20 adentro- habia que hacerlo en dos vueltas.
+const ajuste = { campo: 'bultos', valor: '', bultos: null, unidades: null }
 
 function pintarConfirmacion() {
   const u = est.ultimo
@@ -178,13 +182,15 @@ function pintarAjuste() {
   v.textContent = ajuste.valor || '0'
   v.classList.toggle('vacio', !ajuste.valor)
   $('ajustar-unidad').textContent = esBultos ? 'bultos' : 'unidades c/u'
+  // Entre parentesis, lo que va a quedar en el OTRO numero si se confirma asi: puede ser
+  // lo que ya estaba o lo que se acaba de teclear antes de cambiar de pregunta.
   $('btn-cambiar-campo').textContent = esBultos
-    ? `Cambiar unidades por bulto (${u.unidades_por_bulto ?? '?'})`
-    : `Cambiar cantidad de bultos (${u.bultos ?? '?'})`
+    ? `Cambiar unidades por bulto (${ajuste.unidades ?? '?'})`
+    : `Cambiar cantidad de bultos (${ajuste.bultos ?? '?'})`
 
   const n = Number(ajuste.valor)
-  const bultos = esBultos ? n : u.bultos
-  const unidades = esBultos ? u.unidades_por_bulto : n
+  const bultos = esBultos ? n : ajuste.bultos
+  const unidades = esBultos ? ajuste.unidades : n
   const litros = litrosDe(bultos, unidades)
   $('ajustar-equivale').textContent =
     n >= 1 && litros ? `${bultos} × ${unidades} = ${litros.toLocaleString('es-AR')} L` : ''
@@ -233,16 +239,38 @@ function abrirAjuste(campo) {
   clearInterval(est.timer)
   ajuste.campo = campo
   ajuste.valor = ''
+  // Se arranca de lo que el pallet tiene AHORA, no del formato: entrar por segunda vez a
+  // retocar un pallet ya corregido no tiene que devolverlo a los numeros de fabrica.
+  ajuste.bultos = est.ultimo?.bultos ?? null
+  ajuste.unidades = est.ultimo?.unidades_por_bulto ?? null
   pintarAjuste()
   irA('ajustar')
+}
+
+// Pasar de una pregunta a la otra SIN perder lo tecleado.
+function cambiarCampo() {
+  const n = Number(ajuste.valor)
+  if (n >= 1) {
+    if (ajuste.campo === 'bultos') ajuste.bultos = n
+    else ajuste.unidades = n
+  }
+  ajuste.campo = ajuste.campo === 'bultos' ? 'unidades' : 'bultos'
+  // El teclado arranca vacio: son dos preguntas distintas y arrastrar el numero de una a
+  // la otra es empezar a escribir la segunda con el final de la primera.
+  ajuste.valor = ''
+  pintarAjuste()
 }
 
 async function confirmarAjuste() {
   const n = Number(ajuste.valor)
   if (!(n >= 1)) return
   const u = est.ultimo
-  const cambios =
-    ajuste.campo === 'bultos' ? { bultos: n } : { unidades_por_bulto: n }
+  // Van SIEMPRE las dos cantidades: la tecleada y la que quedo de la otra pregunta, que
+  // puede haberse tocado en esta misma pasada.
+  const cambios = {
+    bultos: ajuste.campo === 'bultos' ? n : ajuste.bultos,
+    unidades_por_bulto: ajuste.campo === 'bultos' ? ajuste.unidades : n,
+  }
 
   Object.assign(u, cambios)
   u.litros = litrosDe(u.bultos, u.unidades_por_bulto)
@@ -413,9 +441,7 @@ botones($('op-envases'), catalogo.envases, (e) => {
 
 armarTecladoAjuste()
 $('btn-ajustar').addEventListener('click', () => abrirAjuste('bultos'))
-$('btn-cambiar-campo').addEventListener('click', () =>
-  abrirAjuste(ajuste.campo === 'bultos' ? 'unidades' : 'bultos')
-)
+$('btn-cambiar-campo').addEventListener('click', cambiarCampo)
 $('btn-ajustar-cancelar').addEventListener('click', () => {
   // Se descarta lo tecleado: el que se arrepiente espera el pallet como estaba, no un
   // número a medio escribir esperándolo la próxima vez.

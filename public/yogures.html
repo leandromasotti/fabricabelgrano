@@ -70,7 +70,9 @@
       <div class="centrado">
         <div class="contador">
           <div class="valor vacio" id="ajustar-valor">0</div>
-          <div class="unidad">cajas</div>
+          <!-- El rotulo cambia: el mismo teclado sirve para contar cajas y para decir
+               cuantos sachets trae una caja. -->
+          <div class="unidad" id="ajustar-unidad">cajas</div>
         </div>
         <div class="equivale" id="ajustar-equivale"></div>
         <div class="teclado" id="ajustar-teclado"></div>
@@ -81,6 +83,12 @@
              por Alexis el 18/12. Lechería ya lo tenía; esta pantalla nació después y se
              quedó sin él. -->
         <div class="acciones-ajuste">
+          <!-- Lo que sobra al final de la produccion no son cajas de menos: es UNA caja
+               con menos adentro. ["a veces me sale una caja con 10 litros, 20 litros...
+               tendria que poder cargar esos 20 litros solos. Pero en yogures tambien
+               necesitas hacer eso." Alexis, 18/12]. Lecheria tiene este boton desde que
+               existe; aca faltaba, y sin el ese sobrante no habia forma de cargarlo. -->
+          <button class="btn-ajustar" id="btn-cambiar-campo">Cambiar unidades por caja</button>
           <button class="btn-ajustar" id="btn-ajustar-cancelar">Volver sin cambiar</button>
         </div>
       </div>

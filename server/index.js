@@ -1157,7 +1157,9 @@ const qYogur = {
     SELECT y.id, y.client_id, y.fecha_hora, y.origen, y.unidades, y.kilos, y.anulado,
            y.llenado, y.cajas, y.motivo_id, mo.nombre AS motivo,
            y.envase_id, y.bultos, y.unidades_por_bulto, e.nombre AS envase,
-           e.bultos_por_pallet,
+           -- Los dos numeros del FORMATO: con ellos la pantalla sabe si el operario
+           -- toco las cajas, las unidades de cada caja, o ninguna de las dos.
+           e.bultos_por_pallet, e.unidades_por_bulto AS unidades_formato,
            o.nombre AS operario, m.nombre AS marca, p.nombre AS producto, p.presentacion
       FROM registros_yogur y
       LEFT JOIN motivos_yogur mo ON mo.id = y.motivo_id
@@ -1171,7 +1173,9 @@ const qYogur = {
     SELECT y.id, y.client_id, y.fecha_hora, y.origen, y.unidades, y.kilos, y.anulado,
            y.llenado, y.cajas, mo.nombre AS motivo,
            y.envase_id, y.bultos, y.unidades_por_bulto, e.nombre AS envase,
-           e.bultos_por_pallet,
+           -- Los dos numeros del FORMATO: con ellos la pantalla sabe si el operario
+           -- toco las cajas, las unidades de cada caja, o ninguna de las dos.
+           e.bultos_por_pallet, e.unidades_por_bulto AS unidades_formato,
            o.nombre AS operario, m.nombre AS marca, p.nombre AS producto, p.presentacion
       FROM registros_yogur y
       LEFT JOIN motivos_yogur mo ON mo.id = y.motivo_id
@@ -1203,7 +1207,8 @@ const qYogur = {
   // client_id: el registro puede seguir en la cola offline, sin id del servidor.
   ajustarBultos: db.prepare(`
     UPDATE registros_yogur
-       SET bultos = @bultos, unidades = @unidades, kilos = @kilos, motivo_id = @motivo_id
+       SET bultos = @bultos, unidades_por_bulto = @unidades_por_bulto,
+           unidades = @unidades, kilos = @kilos, motivo_id = @motivo_id
      WHERE client_id = @client_id AND anulado = 0
   `),
   porClientIdVivo: db.prepare(`
@@ -1419,6 +1424,19 @@ app.put('/api/yogur/cantidades', async (req, res) => {
   if (bultos === null || bultos === undefined) {
     return res.status(400).json({ error: 'cantidad de cajas inválida' })
   }
+  // Las unidades por caja son la OTRA cosa que puede salir distinta, y hasta ahora no se
+  // podían tocar acá. Lechería sí las deja cambiar desde que existe, y es como se carga
+  // el sobrante del final de la producción: una sola caja con lo que quedó adentro, que
+  // no son las 15 de siempre. [Alexis, 18/12: "a veces me sale una caja con 10 litros,
+  // 20 litros... tendría que poder cargar esos 20 litros solos. Pero en yogures también
+  // necesitás hacer eso."]
+  //
+  // Va OPCIONAL: la tablet manda sólo `bultos` cuando el operario corrige nada más que
+  // la cantidad de cajas, que es el caso de todos los días.
+  const porBultoPedido = cantidadOpcional(req.body?.unidades_por_bulto, 999)
+  if (porBultoPedido === null) {
+    return res.status(400).json({ error: 'unidades por caja inválidas' })
+  }
   if (motivo_id != null && !(await existe('motivos_yogur', motivo_id))) {
     return res.status(400).json({ error: 'motivo inexistente' })
   }
@@ -1430,16 +1448,23 @@ app.put('/api/yogur/cantidades', async (req, res) => {
   }
 
   const formato = await qEnvases.uno.get(fila.envase_id)
-  const porBulto = fila.unidades_por_bulto ?? formato?.unidades_por_bulto ?? null
+  const porBulto = porBultoPedido ?? fila.unidades_por_bulto ?? formato?.unidades_por_bulto ?? null
   if (!porBulto) return res.status(400).json({ error: 'el formato no tiene unidades por caja' })
+
+  // COMPLETO ES LAS DOS COSAS. Antes alcanzaba con que las cajas fueran las del formato,
+  // porque era lo único que se podía mover. Un pallet de 70 cajas con 10 sachets adentro
+  // en vez de 15 también salió corto, y tiene lo mismo para explicar que uno de 40 cajas.
+  const comoElFormato =
+    bultos === formato?.bultos_por_pallet && porBulto === formato?.unidades_por_bulto
 
   await qYogur.ajustarBultos.run({
     client_id,
     bultos,
+    unidades_por_bulto: porBulto,
     unidades: bultos * porBulto,
     kilos: litrosDePallet(formato, bultos, porBulto),
     // Un pallet completo no tiene por qué explicar nada; uno corto, sí.
-    motivo_id: bultos === formato?.bultos_por_pallet ? null : (motivo_id ?? null),
+    motivo_id: comoElFormato ? null : (motivo_id ?? null),
   })
   res.json(await qYogur.detalle.get(fila.id))
 })
