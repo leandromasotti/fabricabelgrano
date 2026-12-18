@@ -10,6 +10,7 @@ import type {
   PedidoDetalle,
   QuesoDias,
   DiaLecheria,
+  DiaYogur,
   Reporte,
   Maestros,
   OpcionTablet,
@@ -84,6 +85,7 @@ export const claves = {
   lecheCruda: (p: Params) => ['leche-cruda', p] as const,
   tambos: () => ['tambos'] as const,
   lecheria: (p: Params) => ['lecheria', p] as const,
+  yogur: (fecha: string) => ['yogur', fecha] as const,
   secciones: () => ['tablero-secciones'] as const,
   opcionesTablet: () => ['tablets-opciones'] as const,
   maestros: () => ['maestros'] as const,
@@ -150,6 +152,36 @@ export function useAnularPallet() {
   return useMutation({
     mutationFn: (id: number) => enviar<unknown>(`/api/registros/${id}/anular`),
     onSuccess: () => void qc.invalidateQueries({ queryKey: ['lecheria'] }),
+  })
+}
+
+/**
+ * Lo del día en la sala de yogur. Va por DÍA y no por rango, al revés que lechería:
+ * acá no hay paginado en el servidor y el día es lo que alcanza para lo que esta
+ * pantalla hace, que es encontrar la carga mal hecha y anularla.
+ */
+export function useYogur(fecha: string) {
+  return useQuery({
+    queryKey: claves.yogur(fecha),
+    queryFn: () => traer<DiaYogur>('/api/yogur', { fecha }),
+    placeholderData: (previo) => previo,
+  })
+}
+
+/**
+ * Anular una carga de yogur.
+ *
+ * El endpoint existe desde el principio pero NINGUNA pantalla lo usaba: sólo el DESHACER
+ * de la tablet, dentro de sus 60 s. Lechería tenía su pantalla de consulta y el yogur no,
+ * así que un pallet de yogur mal cargado que se descubría más tarde no se podía arreglar
+ * desde ningún lado. [Alexis, 18/12: "tengo que tener la posibilidad de anular... eliminar
+ * pallets mal cargados"]
+ */
+export function useAnularYogur() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (id: number) => enviar<unknown>(`/api/yogur/${id}/anular`),
+    onSuccess: () => void qc.invalidateQueries({ queryKey: ['yogur'] }),
   })
 }
 

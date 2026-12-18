@@ -368,6 +368,59 @@ export interface RegistroPallet {
   bultos_formato: number | null
 }
 
+/**
+ * Una carga de yogur, como la devuelve /api/yogur. Las tres formas -pallet, bin y caja
+ * de potes- viven en la misma tabla y se distinguen por estos campos; ver `formaDelYogur`
+ * en el servidor, que es la regla y no se replica acá.
+ */
+export interface RegistroYogur {
+  id: number
+  client_id: string
+  fecha_hora: string
+  origen: 'online' | 'offline'
+  anulado: BoolApi
+  operario: string
+  marca: string
+  producto: string
+  presentacion: 'bin' | 'caja'
+  unidades: number
+  kilos: number | null
+  /** Sólo el bin: cuánto se llenó, estimado. */
+  llenado: number | null
+  /** Sólo los potes: cuántas cajas se contaron. */
+  cajas: number | null
+  envase_id: number | null
+  envase: string | null
+  /** Lo que realmente entró, congelado en el alta. */
+  bultos: number | null
+  unidades_por_bulto: number | null
+  /** Lo que el formato dice que entra, para saber si el pallet fue completo. */
+  bultos_por_pallet: number | null
+  unidades_formato: number | null
+  motivo: string | null
+}
+
+export interface DiaYogur {
+  fecha: string
+  pallets: number
+  bins: number
+  cajas: number
+  bins_equivalentes: number
+  pallets_equivalentes: number
+  unidades: number
+  kilos: number
+  por_marca_producto: {
+    marca: string
+    producto: string
+    unidad: 'pallets' | 'bins' | 'cajas'
+    n: number
+    unidades: number
+    kilos: number
+  }[]
+  /** Incluye los anulados: la pantalla los muestra tachados para que se vea qué pasó. */
+  registros: RegistroYogur[]
+}
+
 export interface DiaLecheria {
   /** Igual a `hasta`. Se conserva por compatibilidad con quien ya la leía. */
   fecha: string

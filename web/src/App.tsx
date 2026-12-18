@@ -2,6 +2,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router'
 import { Layout } from './ui/Layout'
 import { Consulta } from './pantallas/Consulta'
+import { ConsultaYogur } from './pantallas/ConsultaYogur'
 import { Despacho } from './pantallas/Despacho'
 import { DiasMaduracion } from './pantallas/DiasMaduracion'
 import { Envases } from './pantallas/Envases'
@@ -42,6 +43,7 @@ export function App() {
             <Route path="envases" element={<Envases />} />
             <Route path="maduracion-dias" element={<DiasMaduracion />} />
             <Route path="consulta" element={<Consulta />} />
+            <Route path="consulta-yogur" element={<ConsultaYogur />} />
             <Route path="pantallas" element={<Pantallas />} />
             {/* La URL anterior sigue funcionando: ya se compartió y se anotó. */}
             <Route path="tablero-led" element={<Navigate to="/pantallas" replace />} />
