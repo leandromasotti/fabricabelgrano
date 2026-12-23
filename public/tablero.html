@@ -138,7 +138,35 @@
     .marca-caja .total .litros-marca { font-size: 1.4vh; color: var(--leche-1); font-weight: 700; margin-left: .5vw; }
 
     .marcas { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 1vw; }
-    .marca-caja .nombre { font-size: 1.9vh; font-weight: 700; margin-bottom: .5vh; }
+    /* LAS MAQUINAS, con el peso visual del total y no el de una marca. Van en su
+       propio contenedor -y no como hijas directas de .lecheria- para poder llevar su
+       propia linea divisoria entre una y otra sin que el separador general del panel
+       las parta del total, del que son las partes. */
+    .maquinas-grandes { display: flex; gap: 1.2vw; }
+    .maquinas-grandes[hidden] { display: none; }
+    .maquinas-grandes > * + * { border-left: 1px solid var(--borde); padding-left: 1.2vw; }
+    /* Mas chico que el total: 6 y 4 son PARTES de 10, y tres numeros del mismo cuerpo
+       en fila se leen como tres cifras sueltas que alguien termina sumando. */
+    .gran-total.maquina .n { font-size: 6vh; }
+    /* El nombre de la maquina va ARRIBA y en blanco, como el nombre de una marca: es
+       lo que da la relevancia que se pidio. El "pallets" de abajo sigue siendo el
+       rotulo tenue de siempre. */
+    .gran-total.maquina .cual {
+      font-size: 1.7vh; font-weight: 700; text-transform: uppercase;
+      letter-spacing: .12vh; margin-bottom: .2vh; white-space: nowrap;
+    }
+    /* La maquina que hoy no produjo sigue estando, en gris: un cero dicho es
+       informacion, un cuadro que falta se lee como que la maquina no existe. */
+    .gran-total.maquina.en-cero .n, .gran-total.maquina.en-cero .cual { color: var(--tenue); }
+
+    /* Alto fijo de DOS renglones aunque el nombre entre en uno: con los cuadros de las
+       maquinas al lado, las columnas de marca quedaron mas angostas y "Lacteos
+       Belgrano" pasa a dos lineas. Sin esto su barra baja medio renglon y deja de estar
+       alineada con las demas, que es lo que permite compararlas de un vistazo. */
+    .marca-caja .nombre {
+      font-size: 1.9vh; font-weight: 700; margin-bottom: .5vh;
+      line-height: 1.2; min-height: 2.4em;
+    }
     .barra-apilada { display: flex; height: 2.6vh; border-radius: .5vh; overflow: hidden; background: var(--borde); }
     .barra-apilada div { display: flex; align-items: center; justify-content: center;
                          font-size: 1.5vh; font-weight: 800; color: #fff; min-width: 0; }
@@ -233,6 +261,11 @@
           <div class="litros" id="pallets-litros">0 L</div>
           <div class="sin-litros" id="pallets-sin-litros" hidden></div>
         </div>
+        <!-- LAS MAQUINAS. Un cuadro por maquina, con el nombre arriba, los pallets en
+             grande y los litros abajo: "la idea de Alexis es que las maquinas tengan
+             mas relevancia" [23/12]. Sin rotulo "por maquina": con el nombre arriba de
+             cada cuadro se sobreentiende. Lo arma pintarMaquinas. -->
+        <div class="maquinas-grandes" id="maquinas"></div>
         <div class="crece" id="sec-lecheria-marcas">
           <div class="marcas" id="marcas"></div>
           <div class="leyenda" id="leyenda-leche"></div>

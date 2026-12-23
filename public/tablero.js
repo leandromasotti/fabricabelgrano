@@ -53,6 +53,83 @@ function pintarReloj() {
 // historia.
 const litros = (n) => `${fmt(n)} L`
 
+// EL COLOR DE CADA LECHE. Sale del orden del catalogo y no de un diccionario escrito
+// a mano, asi que una leche nueva entra sola.
+const colorDeLeche = (producto) =>
+  COLORES_LECHE[ordenLeche.indexOf(producto) % COLORES_LECHE.length]
+
+// UNA COLUMNA DE MARCA: el nombre arriba, la barra apilada por tipo de leche en el
+// medio, el total abajo.
+function cajaDeMarca(nombre, filas) {
+  const total = filas.reduce((n, f) => n + f.pallets, 0)
+  const caja = el('div', 'marca-caja')
+  caja.append(el('div', 'nombre', nombre))
+
+  const barra = el('div', 'barra-apilada')
+  for (const producto of ordenLeche) {
+    const n = filas.find((f) => f.producto === producto)?.pallets ?? 0
+    if (!n) continue
+    const seg = el('div', null, n)
+    seg.style.background = colorDeLeche(producto)
+    seg.style.flex = String(n)
+    // Debajo de cierto ancho el numero no entra: mejor un bloque de color limpio
+    // que un numero cortado a la mitad.
+    if (n / total < 0.12) seg.textContent = ''
+    barra.append(seg)
+  }
+  caja.append(barra)
+
+  const t = el('div', 'total', fmt(total))
+  t.append(el('small', null, 'pallets'))
+  const totalLitros = filas.reduce((n, f) => n + (f.litros ?? 0), 0)
+  if (totalLitros) t.append(el('span', 'litros-marca', litros(totalLitros)))
+  caja.append(t)
+  return caja
+}
+
+// DE QUE MAQUINA SALIO CADA PALLET.
+//
+// La holandesa es la de la sala del yogur y las Asepac 6 las de la sala de leche. El dato
+// sale de `registros_pallet.sala`, que la tablet viene mandando desde el 13/12, asi que
+// esto no necesito nada nuevo del lado de la carga: ya estaba guardado.
+//
+// VAN COMO NUMERO GRANDE, al lado del total del dia y antes de las marcas: "la idea de
+// Alexis es que las maquinas tengan mas relevancia [...] otro cuadradito con ese numero
+// grande, que diga arriba el nombre, los pallets, y los litros abajo" [23/12]. Antes eran
+// una barra apilada mas, del mismo tamano que una marca, y ahi la maquina pesaba lo
+// mismo que cualquier otro corte. Ahora pesa como el total.
+//
+// NO LLEVAN ROTULO "por maquina". Con el nombre de la maquina arriba de cada cuadro se
+// sobreentiende, y un rotulo de mas en una pared es una linea que nadie vuelve a leer
+// despues del primer dia.
+//
+// EL NUMERO ES MAS CHICO QUE EL DEL TOTAL a proposito. Son las PARTES de ese total
+// -6 y 4 de 10-, y tres numeros del mismo cuerpo en fila se leen como tres cifras
+// independientes; alguien que pasa y suma los tres llega a 20.
+//
+// LAS MAQUINAS EN CERO SE MUESTRAN IGUAL, apagadas. Si la holandesa dice 0 toda la
+// manana, eso es una noticia -no esta produciendo, o la tablet compartida se quedo sin
+// el `&sala=yogures` y le esta atribuyendo sus pallets a la otra-. Un cuadro que
+// directamente no aparece no se puede leer de ninguna de las dos formas: se lee como
+// que la maquina no existe.
+function pintarMaquinas(porMaquina) {
+  const caja = $('#maquinas')
+  // A las siete de la manana no se produjo nada todavia, y el reparto de cero es cero:
+  // al lado de un 0 grande, un "ASEPAC 6: 0 - HOLANDESA: 0" no agrega un dato.
+  // Apenas una de las dos arranca vuelven las dos, y ahi el cero de la otra SI dice algo.
+  caja.hidden = !porMaquina.some((m) => m.pallets)
+  caja.replaceChildren(...porMaquina.map((m) => {
+    const c = el('div', m.pallets ? 'gran-total maquina' : 'gran-total maquina en-cero')
+    c.append(el('div', 'cual', m.maquina))
+    c.append(el('div', 'n', fmt(m.pallets)))
+    c.append(el('div', 't', 'pallets'))
+    // Los litros solo cuando los hay: un "0 L" debajo de un 0 es ruido, y un pallet en
+    // formato sin confirmar cuenta como pallet pero no suma litros.
+    if (m.litros) c.append(el('div', 'litros', litros(m.litros)))
+    return c
+  }))
+}
+
 function pintarLecheria(lecheria) {
   $('#pallets-total').textContent = fmt(lecheria.total)
   $('#pallets-litros').textContent = litros(lecheria.litros ?? 0)
@@ -63,44 +140,19 @@ function pintarLecheria(lecheria) {
   $('#pallets-sin-litros').textContent =
     sin === 1 ? '1 pallet sin litros definidos' : `${sin} pallets sin litros definidos`
 
+  pintarMaquinas(lecheria.por_maquina ?? [])
+
   const marcas = [...new Set(lecheria.detalle.map((d) => d.marca))]
-  const colorDe = (producto) => COLORES_LECHE[ordenLeche.indexOf(producto) % COLORES_LECHE.length]
-
-  $('#marcas').replaceChildren(...marcas.map((marca) => {
-    const filas = lecheria.detalle.filter((d) => d.marca === marca)
-    const total = filas.reduce((n, f) => n + f.pallets, 0)
-
-    const caja = el('div', 'marca-caja')
-    caja.append(el('div', 'nombre', marca))
-
-    const barra = el('div', 'barra-apilada')
-    for (const producto of ordenLeche) {
-      const n = filas.find((f) => f.producto === producto)?.pallets ?? 0
-      if (!n) continue
-      const seg = el('div', null, n)
-      seg.style.background = colorDe(producto)
-      seg.style.flex = String(n)
-      // Debajo de cierto ancho el numero no entra: mejor un bloque de color limpio
-      // que un numero cortado a la mitad.
-      if (n / total < 0.12) seg.textContent = ''
-      barra.append(seg)
-    }
-    caja.append(barra)
-
-    const t = el('div', 'total', fmt(total))
-    t.append(el('small', null, 'pallets'))
-    const totalLitros = filas.reduce((n, f) => n + (f.litros ?? 0), 0)
-    if (totalLitros) t.append(el('span', 'litros-marca', litros(totalLitros)))
-    caja.append(t)
-    return caja
-  }))
+  $('#marcas').replaceChildren(...marcas.map((marca) =>
+    cajaDeMarca(marca, lecheria.detalle.filter((d) => d.marca === marca))
+  ))
 
   // Leyenda siempre presente: con tres series la identidad no puede quedar solo en
   // el color, menos a cinco metros de distancia.
   $('#leyenda-leche').replaceChildren(...ordenLeche.map((producto) => {
     const s = el('span')
     const p = el('span', 'punto-col')
-    p.style.background = colorDe(producto)
+    p.style.background = colorDeLeche(producto)
     s.append(p, document.createTextNode(producto))
     return s
   }))
@@ -358,8 +410,9 @@ function pintarAlertas(a) {
 const NODOS = {
   recepcion: ['#sec-recepcion'],
   tanque: ['#sec-tanque'],
-  // Los pallets son dos piezas del panel: el total grande y el desglose por marca.
-  lecheria: ['#sec-lecheria-total', '#sec-lecheria-marcas'],
+  // Los pallets son tres piezas del panel: el total grande, las dos maquinas y el
+  // desglose por marca. Apagar "lecheria" tiene que apagarlas a las tres.
+  lecheria: ['#sec-lecheria-total', '#maquinas', '#sec-lecheria-marcas'],
   yogur: ['#sec-yogur'],
   queso: ['#sec-queso'],
   pedidos: ['#sec-pedidos'],

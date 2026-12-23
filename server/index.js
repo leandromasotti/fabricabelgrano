@@ -762,6 +762,35 @@ app.get('/api/recepciones.csv', async (req, res) => {
 const SALAS = ['lecheria', 'yogures']
 const SALA_POR_DEFECTO = 'lecheria'
 
+// COMO SE LLAMA LA MAQUINA DE CADA SALA.
+//
+// En la planta no hablan de salas: hablan de maquinas. La sala del yogur tiene la
+// "holandesa" y la de leche las "Asepac 6", y es por maquina que quieren leer la pared.
+// Hoy hay una maquina por sala, asi que la sala ALCANZA para decir de cual salio cada
+// pallet y no hace falta una columna nueva.
+//
+// "Asepac 6" es el nombre de la maquina, confirmado por Leandro el 23/12. Se llego ahi
+// en tres pasos y conviene que quede escrito: primero se oyo "APAC", despues "Acepack",
+// y al final el nombre entero. El "6" es PARTE DEL NOMBRE, no una cantidad: cuando
+// Alexis pidio "una columna que diga APAC 6 y holandesa" estaba nombrando la maquina,
+// no diciendo cuantos pallets habia.
+//
+// "Holandesa" no es una marca: es como le dicen en la planta, y de momento nadie sabe
+// quien la fabrico -los avisos argentinos usan "holandesa" como apodo generico, no como
+// fabricante-. Se usa igual porque es el nombre con el que la gente va a leer la pared,
+// que es lo unico que importa para que el tablero se entienda.
+//
+// ESTAN EN UN SOLO LUGAR a proposito: cambiarlos es cambiar esta linea. El paso siguiente
+// es que sean un maestro editable desde /app/maestros, como las marcas, para no tener que
+// armar un paquete por un nombre. El dia que una sala tenga DOS maquinas esto deja de
+// alcanzar y hay que guardar la maquina en el registro, no deducirla de la sala.
+const MAQUINA_DE_LA_SALA = { lecheria: 'Asepac 6', yogures: 'Holandesa' }
+
+// Los pallets anteriores al 13/12 tienen `sala` en NULL: la columna no existia. No se
+// reparten entre las maquinas ni se cuelan en una, que seria inventar un dato; se
+// muestran aparte y solo si los hay.
+const SIN_MAQUINA = 'Sin máquina'
+
 // Para el POST. Una sala que no reconocemos NO rechaza el registro: se guarda con la
 // de por defecto. Perder un pallet real por un parametro mal escrito en el kiosco seria
 // mucho peor que un pallet atribuido a la sala equivocada, que ademas se corrige despues.
@@ -3006,6 +3035,18 @@ const qTab = {
     SELECT COUNT(*) AS n FROM registros_pallet
      WHERE anulado = 0 AND litros IS NULL AND date(fecha_hora, 'localtime') = ?
   `),
+  // De que maquina salio cada pallet. Va en una consulta PROPIA y no agregandole
+  // `r.sala` al GROUP BY de palletsHoy, aunque el dato sea el mismo: esa consulta la
+  // lee la pared agrupando por marca y buscando UNA fila por producto, asi que partir
+  // sus filas en dos haria que la barra apilada mostrara solo la mitad de los pallets
+  // de un producto que se armo en las dos salas. El costo de la consulta de mas es un
+  // COUNT sobre el dia; el de la otra forma, una barra que miente sin avisar.
+  palletsPorSala: db.prepare(`
+    SELECT sala, COUNT(*) AS pallets, COALESCE(SUM(litros), 0) AS litros
+      FROM registros_pallet
+     WHERE anulado = 0 AND date(fecha_hora, 'localtime') = ?
+     GROUP BY sala
+  `),
   // Leche cruda que entró hoy. Es el INPUT del circuito: no se mezcla con los litros
   // envasados de lechería, que son producto terminado. Dos "litros" distintos.
   recibidoHoy: db.prepare(`
@@ -3159,6 +3200,26 @@ app.get('/api/tablero', async (_req, res) => {
         // Los pallets en un formato todavía sin confirmar no suman litros. Se cuentan
         // aparte para que el total no parezca menor de lo que fue.
         sin_litros: (await qTab.palletsSinLitros.get(hoy)).n,
+        // Por máquina. LAS DOS VAN SIEMPRE, aunque una esté en cero: un cero dicho es
+        // información —hoy la holandesa no produjo, o la tablet compartida está sin el
+        // `&sala=yogures` y le está atribuyendo todo a la otra— y una máquina que
+        // desaparece de la pared no se puede distinguir de una que no existe.
+        por_maquina: await (async () => {
+          const filas = await qTab.palletsPorSala.all(hoy)
+          const caja = (maquina, sala, suyas) => ({
+            maquina,
+            sala,
+            pallets: suyas.reduce((n, f) => n + f.pallets, 0),
+            litros: suyas.reduce((n, f) => n + f.litros, 0),
+          })
+          const lista = SALAS.map((sala) =>
+            caja(MAQUINA_DE_LA_SALA[sala], sala, filas.filter((f) => f.sala === sala))
+          )
+          // Los de antes de que existiera la columna. Solo si los hay.
+          const huerfanos = filas.filter((f) => !SALAS.includes(f.sala))
+          if (huerfanos.length) lista.push(caja(SIN_MAQUINA, null, huerfanos))
+          return lista
+        })(),
       }
     })(),
 
