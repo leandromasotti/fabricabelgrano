@@ -23,6 +23,28 @@
       border-radius: var(--radio);
     }
     .campo input:focus { outline: none; border-color: var(--acento); }
+
+    /* VER LA CONTRASEÑA QUE UNO ESTA ESCRIBIENDO.
+       El que entra acá se la acaba de escuchar de otro ("te la puse tal"), o la escribe
+       en una tablet con teclado en pantalla y guantes. Sin poder mirarla, el único modo
+       de saber si se equivocó es que el sistema lo rechace, y a la tercera vez el freno
+       de ocho intentos lo deja afuera un minuto.
+
+       EL `position: relative` VA EN ESTA CAJA Y NO EN `.campo`, y no es un detalle:
+       `.campo` TAMBIEN EXISTE en /styles.css —es el campo de litros y temperatura de las
+       tablets— y de ahí se hereda `padding: 10px 20px`. Colgando el botón de `.campo`,
+       `right: 7px` se medía contra el borde de afuera de ese padding y el botón terminaba
+       montado sobre el borde del input, 13px más a la derecha de donde iba. */
+    .caja-clave { position: relative; display: block; }
+    .caja-clave input { padding-right: 100px; }
+    .ver-clave {
+      position: absolute; right: 7px; top: 50%; transform: translateY(-50%);
+      width: auto; margin: 0; padding: 9px 13px;
+      font-size: 13.5px; font-weight: 700; font-family: inherit;
+      color: var(--texto-tenue); background: var(--panel-alto);
+      border: 0; border-radius: 10px; cursor: pointer;
+    }
+    .ver-clave:hover { background: var(--borde); color: var(--texto); }
     button {
       width: 100%; padding: 15px; font-size: 17px; font-weight: 700; font-family: inherit;
       color: #fff; background: var(--acento); border: 0; border-radius: var(--radio);
@@ -56,7 +78,10 @@
       </div>
       <div class="campo">
         <label for="clave">Contraseña</label>
-        <input id="clave" name="clave" type="password" autocomplete="current-password" required>
+        <span class="caja-clave">
+          <input id="clave" name="clave" type="password" autocomplete="current-password" required>
+          <button type="button" class="ver-clave" data-para="clave">Ver</button>
+        </span>
       </div>
       <button type="submit" id="botonEntrar">Entrar</button>
     </form>
@@ -67,11 +92,17 @@
     <form id="formClave" hidden>
       <div class="campo">
         <label for="nueva">Contraseña nueva</label>
-        <input id="nueva" type="password" autocomplete="new-password" minlength="8" required autofocus>
+        <span class="caja-clave">
+          <input id="nueva" type="password" autocomplete="new-password" minlength="8" required autofocus>
+          <button type="button" class="ver-clave" data-para="nueva">Ver</button>
+        </span>
       </div>
       <div class="campo">
         <label for="repetir">Repetila</label>
-        <input id="repetir" type="password" autocomplete="new-password" minlength="8" required>
+        <span class="caja-clave">
+          <input id="repetir" type="password" autocomplete="new-password" minlength="8" required>
+          <button type="button" class="ver-clave" data-para="repetir">Ver</button>
+        </span>
       </div>
       <button type="submit" id="botonClave">Guardar y entrar</button>
     </form>
@@ -89,6 +120,31 @@
   const $ = (id) => document.getElementById(id)
   const formEntrar = $('formEntrar')
   const formClave = $('formClave')
+
+  // El botón Ver de cada campo de contraseña.
+  //
+  // `type="button"` en el HTML y no sólo acá: sin eso, un botón adentro de un <form> es
+  // de envío, y tocarlo para mirar la contraseña mandaría el formulario a medio llenar.
+  //
+  // Cada campo tiene el suyo y son independientes. En "poné una y repetila" eso parece
+  // de más —si ves las dos, repetirla no agrega nada— pero el punto de repetirla es
+  // atrapar un tipeo errado, y verlas juntas lo atrapa mejor que escribirlas a ciegas.
+  for (const boton of document.querySelectorAll('.ver-clave')) {
+    const campo = $(boton.dataset.para)
+    const pintar = () => {
+      const visible = campo.type === 'text'
+      boton.textContent = visible ? 'Ocultar' : 'Ver'
+      boton.setAttribute('aria-label', visible ? 'Ocultar la contraseña' : 'Mostrar la contraseña')
+      boton.setAttribute('aria-pressed', String(visible))
+    }
+    boton.addEventListener('click', () => {
+      campo.type = campo.type === 'password' ? 'text' : 'password'
+      pintar()
+      // El foco vuelve al campo: el que tocó Ver estaba escribiendo y quiere seguir.
+      campo.focus()
+    })
+    pintar()
+  }
 
   const mostrarError = (texto) => {
     $('error').textContent = texto
