@@ -318,6 +318,16 @@ app.get('/api/catalogo', async (req, res) => {
     // tablet de recepción los necesita al arrancar y funciona sin red: pedirlos aparte
     // en el momento de usarlos sería justo cuando puede no haber conexión.
     motivos_recepcion: await qRec.motivos.all(),
+    // LOS TAMBOS VIAJAN POR EL MISMO MOTIVO, y les costó más llegar acá.
+    //
+    // En la tablet de recepción los tambos SON los botones de carga: sin ellos no hay
+    // nada que tocar y la pantalla no sirve. Se pedían aparte a /api/tambos, que sin red
+    // no contesta, así que la única mañana para la que existe todo el caché offline era
+    // justo la mañana en que esa pantalla amanecía vacía.
+    //
+    // Sólo para recepción: la tablet de saladero no tiene por qué cargar cuarenta tambos
+    // que no va a mirar nunca. `undefined` no aparece en el JSON.
+    tambos: sector === 'recepcion' ? await qRec.tambos.all() : undefined,
     motivos_yogur: await qCatalogo.motivosYogur.all(),
     // Las opciones viajan con el catálogo, que la tablet ya pide al arrancar: una
     // preferencia no merece su propia ida y vuelta.

@@ -570,22 +570,23 @@ await exigirPin(catalogo, 'recepcion')
 
 configurarTablet(catalogo)
 configurarVuelta()
-// Los tambos son los BOTONES DE CARGA, no un historial: sin esto la pantalla no sirve.
+// LOS TAMBOS VIENEN CON EL CATALOGO, igual que los operarios y los motivos.
 //
-// El `.catch` de antes no alcanzaba. Sin red el service worker contesta `{}` con estado
-// 503 (ver public/sw.js), y `fetch` no tira con un 503: el `{}` llegaba entero hasta
-// `botones()`, que hace `.map`, y la pantalla de recepcion se quedaba sin un solo tambo
-// que tocar. Justo la manana sin WiFi.
-const tambos = await (async () => {
-  try {
-    const res = await fetch('/api/tambos')
-    if (!res.ok) throw new Error(`tambos: ${res.status}`)
-    const data = await res.json()
-    return Array.isArray(data) ? data : []
-  } catch {
-    return []
-  }
-})()
+// Aca los tambos SON los botones de carga: sin ellos no hay nada que tocar y la pantalla
+// no sirve para nada. Se pedian aparte a /api/tambos, y eso los ataba a tener red: sin
+// conexion el service worker contesta `{}` con estado 503 (ver public/sw.js) y `fetch`
+// NO tira con un 503, asi que ese `{}` llegaba entero hasta `botones()` -que hace `.map`-
+// y la pantalla reventaba. Y aun arreglando el crash quedaba vacia, que para una pantalla
+// de carga es lo mismo que rota.
+//
+// El catalogo ya sobrevive sin red: cargarCatalogo() cae a la copia de localStorage. Por
+// eso los motivos ya vivian ahi, y los tambos tendrian que haber vivido ahi desde el
+// principio.
+//
+// El `?? []` cubre la tablet que todavia tiene guardado un catalogo viejo, de antes de
+// que los tambos viajaran: se queda sin tambos hasta que recupere la red, pero no se
+// rompe. Con el primer catalogo nuevo que baje, queda arreglada sola.
+const tambos = catalogo.tambos ?? []
 
 botones($('op-operarios'), catalogo.operarios, (o) => {
   est.operario = o
