@@ -11,6 +11,7 @@ import {
   configurarVuelta,
   nuevoId,
 } from '/comun.js'
+import { exigirPin } from '/candado.js'
 import { montarDia } from '/dia.js'
 
 const VENTANA_DESHACER = 60
@@ -310,6 +311,16 @@ async function refrescarHoy() {
 // ---------------------------------------------------------------- arranque
 
 const catalogo = await cargarCatalogo('saladero')
+
+// EL CANDADO VA ACA: DESPUES DEL CATALOGO Y ANTES DE DIBUJAR NADA.
+//
+// Despues del catalogo porque el PIN viaja en el catalogo. Antes de dibujar porque la
+// pantalla trabada no tiene que ser un adelanto de lo que se va a poder tocar.
+//
+// Si este sector no tiene PIN cargado vuelve en el acto y no se ve nada, que es como
+// arranca toda la planta. Ver public/candado.js.
+await exigirPin(catalogo, 'saladero')
+
 configurarTablet(catalogo)
 configurarVuelta()
 

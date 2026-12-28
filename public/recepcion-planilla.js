@@ -22,6 +22,7 @@ import {
   configurarVuelta, armarTecladoLetras,
   nuevoId,
 } from '/comun.js'
+import { exigirPin } from '/candado.js'
 
 // El limite y el formato de la fecha salen del modulo que usan los seis sectores. Esta
 // pantalla los tuvo primero —la leche del fin de semana, 1/10— y despues hizo falta lo
@@ -519,6 +520,16 @@ function armarTeclado(nodo) {
 // ---------------------------------------------------------------- arranque
 
 const catalogo = await cargarCatalogo('recepcion')
+
+// EL CANDADO VA ACA: DESPUES DEL CATALOGO Y ANTES DE DIBUJAR NADA.
+//
+// Despues del catalogo porque el PIN viaja en el catalogo. Antes de dibujar porque la
+// pantalla trabada no tiene que ser un adelanto de lo que se va a poder tocar.
+//
+// Si este sector no tiene PIN cargado vuelve en el acto y no se ve nada, que es como
+// arranca toda la planta. Ver public/candado.js.
+await exigirPin(catalogo, 'recepcion')
+
 configurarTablet(catalogo)
 configurarVuelta()
 

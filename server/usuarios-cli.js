@@ -169,7 +169,9 @@ async function crear([usuario, nombre, rol]) {
   console.log(`\n  Listo: ${u} (${ROLES[rol].nombre}).`)
   console.log('  La primera vez que entre le va a pedir que ponga una contraseña propia.')
   console.log('\n  DESDE AHORA EL ESCRITORIO PIDE USUARIO Y CONTRASEÑA.')
-  console.log('  Las tablets de planta siguen entrando sin nada, como siempre.\n')
+  console.log('  Las tablets de planta NO piden contraseña: siguen entrando como siempre.')
+  console.log('  (Si querés que pidan un PIN por sector, se carga desde la pantalla')
+  console.log('   Usuarios del escritorio. Ver docs/22-pines-de-sector.md)\n')
 }
 
 async function clave([usuario]) {

@@ -169,7 +169,25 @@ window.addEventListener('offline', () => {
 export async function cargarCatalogo(sector) {
   const clave = `fb.catalogo.${sector}`
   try {
-    const data = await (await fetch(`/api/catalogo?sector=${sector}`)).json()
+    const res = await fetch(`/api/catalogo?sector=${sector}`)
+
+    // UN 503 NO ES UN CATALOGO, Y ESTO COSTO CARO.
+    //
+    // Sin red, el service worker contesta `{}` con estado 503 (ver public/sw.js). `fetch`
+    // NO tira con un 503 —solo tira si no hay respuesta— asi que ese `{}` entraba como si
+    // fuera un catalogo bueno: se guardaba ENCIMA del guardado, y la pantalla se quedaba
+    // sin operarios, sin marcas y sin nada. Peor todavia: la copia buena ya estaba pisada,
+    // asi que la tablet seguia rota hasta que un pedido saliera bien.
+    //
+    // Justo la manana sin WiFi, que es la unica para la que existe todo este cache.
+    if (!res.ok) throw new Error(`catalogo: ${res.status}`)
+    const data = await res.json()
+
+    // Y si alguna vez vuelve un 200 con el cuerpo cambiado —un proxy de por medio, un
+    // deploy a medio hacer—, tampoco se pisa lo guardado. Un catalogo sin operarios no
+    // sirve para cargar nada, asi que es mejor el de ayer que ninguno.
+    if (!Array.isArray(data.operarios)) throw new Error('catalogo incompleto')
+
     red.offsetReloj = new Date(data.serverTime).getTime() - Date.now()
     localStorage.setItem(clave, JSON.stringify(data))
     red.hay = true

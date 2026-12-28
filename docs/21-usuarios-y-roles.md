@@ -7,8 +7,8 @@
 > — Leandro, 28/12/2026
 
 Esta es la **primera etapa**: el escritorio pide usuario y contraseña, y hay dos roles.
-La segunda etapa —un PIN por sector para desbloquear cada tablet a la mañana— es otra
-cosa y todavía no está hecha.
+La segunda —un PIN por sector para desbloquear cada tablet a la mañana— es otra cosa y
+está en **[22-pines-de-sector.md](22-pines-de-sector.md)**.
 
 ---
 
@@ -198,11 +198,6 @@ maestros.
 ---
 
 ## Qué falta
-
-**La etapa 2: el PIN por sector.** Cada tablet arranca el día bloqueada y se desbloquea
-con un PIN que conoce su sector, definido desde la administración y que Alexis puede
-cambiar cada tanto. Eso es lo que cierra la puerta que esta etapa deja abierta a
-propósito.
 
 **Las pantallas que todavía no esconden sus botones de escritura.** Despacho, Datos
 maestros, Envases, Días de maduración, Nuevo pedido y Pantallas de planta muestran sus

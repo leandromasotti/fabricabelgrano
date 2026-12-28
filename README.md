@@ -262,8 +262,8 @@ dos períodos induciría a error.
 ## Quién entra al escritorio
 
 El escritorio (`/app`) pide usuario y contraseña, con roles. **Las tablets de planta no**:
-entran directo a su pantalla, porque el operario con guantes a las seis de la mañana no
-tipea contraseñas.
+el operario con guantes a las seis de la mañana no tipea contraseñas. Lo que sí pueden
+pedir es un **PIN de cuatro dígitos, una vez por día** — ver abajo.
 
 Mientras no haya ningún usuario cargado el escritorio sigue abierto y avisa. El primero se
 crea en la consola del servidor, y desde ese momento empieza a pedir login:
@@ -277,6 +277,19 @@ npm run usuarios                                  # los que hay
 Hay dos roles: **Administrador** (todo) y **Reportes** (mira los informes de lechería,
 yogures, leche cruda y producción; no puede cargar ni anular nada). El detalle, lo que
 esto protege y lo que **no**, en **[docs/21-usuarios-y-roles.md](docs/21-usuarios-y-roles.md)**.
+
+### El PIN de cada tablet
+
+Cada sector puede tener un PIN propio, que se carga desde la pantalla `Usuarios`. La
+tablet lo pide una vez por día —y cuando Alexis la traba a mano— para que nadie cargue en
+el sector equivocado por descuido.
+
+**Se verifica en la tablet, no en el servidor**, porque la planta tiene que poder cargar
+con el WiFi caído. La contracara es que el PIN se guarda y viaja en claro: es un badén,
+no una reja, y no hay que tratarlo como una contraseña. El porqué completo, y lo que
+compra y lo que no, en **[docs/22-pines-de-sector.md](docs/22-pines-de-sector.md)**.
+
+Un sector sin PIN cargado entra como siempre, así que el candado se enciende de a uno.
 
 ## Ponerlo online
 

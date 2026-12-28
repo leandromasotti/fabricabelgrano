@@ -122,14 +122,19 @@ const SELLO = 'espejo_estado'
 //                  hora es exactamente lo que no hay que hacer. Que el que mira informes
 //                  desde afuera entre con su usuario, y que esa sesión viva ahí.
 //
+//   pines_sector   el PIN que desbloquea cada tablet, y está GUARDADO EN CLARO a
+//                  propósito (ver migraciones/018). Es un dato de adentro de la planta:
+//                  el sitio de afuera no tiene tablets y no tiene nada que hacer con él,
+//                  así que no viaja por internet cada hora ni queda en un hosting.
+//
 // `usuarios` SÍ se copia, a propósito: así el sitio de afuera usa la misma lista de gente
 // y los mismos roles, sin una segunda lista que se desincronice sola. Lo que viaja es el
 // hash de scrypt, nunca la contraseña.
 //
-// Las dos tablas tienen que EXISTIR en el espejo igual, porque el paso 1 compara los dos
+// Las tres tablas tienen que EXISTIR en el espejo igual, porque el paso 1 compara los dos
 // esquemas y se planta si no coinciden. Quedan vacías allá, como espejo_estado queda
 // vacía en la planta.
-const NO_SE_COPIAN = [SELLO, 'sesiones']
+const NO_SE_COPIAN = [SELLO, 'sesiones', 'pines_sector']
 
 // ------------------------------------------------------- cómo se recorta cada tabla
 

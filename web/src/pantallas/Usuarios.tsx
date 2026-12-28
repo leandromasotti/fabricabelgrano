@@ -8,14 +8,29 @@ import {
   useUsuarios,
   type Usuario,
 } from '../api/sesion'
+import {
+  usePines,
+  useGuardarPin,
+  useTrabarSector,
+  useTrabarTodo,
+  type Pin,
+} from '../api/pines'
 import { Boton, Panel, Tabla, Tag, Vacio, type Columna } from '../ui/primitivos'
 
 /**
- * Quién entra al escritorio y con qué permisos.
+ * Quién entra al escritorio y con qué permisos, y el PIN de cada tablet de planta.
  *
- * Las tablets de planta NO se administran acá: entran sin contraseña, que es lo que
- * tiene que pasar con un operario de guantes a las seis de la mañana. Los PIN por sector
- * son otra cosa y van a vivir en su propia pantalla.
+ * LAS DOS COSAS VIVEN ACÁ PORQUE SON LAS LLAVES DE LA CASA, pero NO son lo mismo y la
+ * pantalla tiene que dejarlo claro:
+ *
+ *   - La CONTRASEÑA del escritorio se hashea, la verifica el servidor y nadie la puede
+ *     volver a mirar. Es una reja.
+ *   - El PIN de la tablet se guarda en claro, se ve en esta pantalla y lo verifica la
+ *     tablet sin preguntarle a nadie, porque la planta carga igual con el WiFi caído. Es
+ *     un badén: evita que el de saladero cargue en la tablet de lechería porque pasaba
+ *     por ahí, y nada más.
+ *
+ * El porqué completo está en docs/22-pines-de-sector.md.
  *
  * NADIE SE BORRA, se da de baja. Si una persona ya cargó producción, su nombre tiene que
  * seguir apareciendo donde figura; un usuario borrado deja registros firmados por nadie.
@@ -68,6 +83,8 @@ export function Usuarios() {
           </ul>
         </Panel>
 
+        <PinesDeTablets />
+
         {/* Lo que hay que saber ANTES de que haga falta, no después. */}
         <Panel titulo="Si alguien se olvida la contraseña">
           <p className="text-[13.5px] text-tinta-2">
@@ -86,6 +103,120 @@ export function Usuarios() {
         </Panel>
       </div>
     </>
+  )
+}
+
+// ---------------------------------------------------------------- PIN de las tablets
+
+/**
+ * El candado de cada tablet de planta.
+ *
+ * Son ocho sectores y siempre aparecen los ocho, tengan PIN o no: encender el candado de
+ * uno nuevo tiene que ser escribir cuatro dígitos en su fila, no buscar dónde se agrega.
+ */
+function PinesDeTablets() {
+  const { data, isPending, isError, error } = usePines()
+  const trabarTodo = useTrabarTodo()
+  const conCandado = data?.filter((p) => p.pin).length ?? 0
+
+  return (
+    <Panel
+      titulo="PIN de las tablets"
+      nota="Cada tablet pide su PIN una vez por día. El de recepción es el del laboratorio."
+      acciones={
+        <Boton
+          deshabilitado={!conCandado || trabarTodo.isPending}
+          onClick={() => trabarTodo.mutate(undefined)}
+        >
+          Trabar todas ahora
+        </Boton>
+      }
+    >
+      {isPending && <Vacio>Cargando…</Vacio>}
+      {isError && <Vacio>{error.message}</Vacio>}
+      {data && (
+        <>
+          <div className="flex flex-col divide-y divide-borde">
+            {data.map((p) => (
+              <FilaPin key={p.sector} pin={p} />
+            ))}
+          </div>
+
+          {/* Las dos cosas que la planta tiene que saber antes de encender esto, no
+              después de que pase algo raro. */}
+          <p className="mt-4 text-[12.5px] text-tinta-suave">
+            Un sector sin PIN entra como siempre. Cambiar el PIN traba esa tablet en el
+            acto: hay que ir a decirle el nuevo al sector.
+          </p>
+          <p className="mt-1.5 text-[12.5px] text-tinta-suave">
+            El PIN no es una contraseña. Evita que alguien cargue en la tablet de otro
+            sector por descuido; no reemplaza a nada más. Una tablet sin conexión sigue
+            aceptando el PIN anterior hasta que vuelve la red.
+          </p>
+        </>
+      )}
+    </Panel>
+  )
+}
+
+function FilaPin({ pin }: { pin: Pin }) {
+  const guardar = useGuardarPin()
+  const trabar = useTrabarSector()
+  // El campo arranca con lo que hay cargado y se edita encima. `?? ''` y no `?? null`
+  // porque un input controlado con null se vuelve no controlado y React protesta.
+  const [valor, setValor] = useState(pin.pin ?? '')
+  const cambiado = valor !== (pin.pin ?? '')
+  // Vaciar el campo de un sector que TENÍA PIN es apagarle el candado, y el botón lo
+  // tiene que decir. Un sector que nunca tuvo no tiene nada que quitar.
+  const apagando = Boolean(pin.pin) && !valor
+  const error = guardar.error ?? trabar.error
+
+  return (
+    <form
+      className="flex flex-wrap items-center gap-3 py-2.5"
+      onSubmit={(e) => {
+        e.preventDefault()
+        guardar.mutate({ sector: pin.sector, pin: valor })
+      }}
+    >
+      <span className="w-44 text-[13.5px] font-semibold">{pin.nombre}</span>
+
+      <input
+        value={valor}
+        onChange={(e) => setValor(e.target.value.replace(/\D/g, '').slice(0, 8))}
+        inputMode="numeric"
+        placeholder="sin PIN"
+        aria-label={`PIN de ${pin.nombre}`}
+        // El espaciado entre dígitos sólo cuando hay dígitos: con el campo vacío
+        // desarmaba el "sin PIN" del placeholder en letras sueltas.
+        className={`w-28 rounded-md border border-eje bg-superficie px-2.5 py-1.5 text-center font-mono text-[15px] ${valor ? 'tracking-[3px]' : ''}`}
+      />
+
+      {/* `desde` NO es "cuándo se trabó": es desde cuándo hay que haber desbloqueado.
+          Una tablet que el operario abrió a las 7 está ABIERTA aunque esto diga las 6,
+          así que el texto tiene que decir lo que el dato dice y no otra cosa. */}
+      <span className="min-w-56 flex-1 text-[12.5px] text-tinta-suave">
+        {!pin.pin ? 'sin candado' : <>pide el PIN desde {fecha(pin.desde!)}</>}
+      </span>
+
+      <div className="flex gap-2">
+        <button
+          type="submit"
+          disabled={!cambiado || guardar.isPending || (valor.length > 0 && valor.length < 4)}
+          className="cursor-pointer rounded-md border border-serie-1 bg-serie-1 px-3 py-1.5 text-[13px] font-semibold text-white disabled:opacity-40"
+        >
+          {apagando ? 'Quitar candado' : 'Guardar'}
+        </button>
+        <Boton
+          deshabilitado={!pin.pin || trabar.isPending}
+          onClick={() => trabar.mutate(pin.sector)}
+        >
+          Trabar ahora
+        </Boton>
+      </div>
+
+      {error && <p className="w-full text-[13px] text-alerta">{error.message}</p>}
+    </form>
   )
 }
 

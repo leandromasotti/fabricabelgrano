@@ -231,6 +231,14 @@ const REGLAS = [
   ['PUT', '/api/usuarios/:id', 'usuarios'],
   ['POST', '/api/usuarios/:id/clave', 'usuarios'],
   ['PUT', '/api/usuarios/:id/activo', 'usuarios'],
+
+  // Los PIN de las tablets. Van con `usuarios` y no con `pantallas` porque son control
+  // de acceso —quién puede cargar dónde— y no configuración de lo que la tablet muestra.
+  // Las llaves de la casa, todas en el mismo cajón.
+  ['GET', '/api/pines', 'usuarios'],
+  ['PUT', '/api/pines/:sector', 'usuarios'],
+  ['POST', '/api/pines/:sector/trabar', 'usuarios'],
+  ['POST', '/api/pines/trabar', 'usuarios'],
 ]
 
 // Se compila una sola vez al cargar el módulo, no por pedido.

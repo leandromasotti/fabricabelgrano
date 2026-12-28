@@ -16,6 +16,7 @@ import {
   armarTecladoLetras,
   nuevoId,
 } from '/comun.js'
+import { exigirPin } from '/candado.js'
 
 const VENTANA_DESHACER = 60
 // La leche debe llegar fría. Por encima de esto se resalta: es un control de calidad,
@@ -557,9 +558,34 @@ async function refrescarHoy() {
 // ---------------------------------------------------------------- arranque
 
 const catalogo = await cargarCatalogo('recepcion')
+
+// EL CANDADO VA ACA: DESPUES DEL CATALOGO Y ANTES DE DIBUJAR NADA.
+//
+// Despues del catalogo porque el PIN viaja en el catalogo. Antes de dibujar porque la
+// pantalla trabada no tiene que ser un adelanto de lo que se va a poder tocar.
+//
+// Si este sector no tiene PIN cargado vuelve en el acto y no se ve nada, que es como
+// arranca toda la planta. Ver public/candado.js.
+await exigirPin(catalogo, 'recepcion')
+
 configurarTablet(catalogo)
 configurarVuelta()
-const tambos = await (await fetch('/api/tambos')).json().catch(() => [])
+// Los tambos son los BOTONES DE CARGA, no un historial: sin esto la pantalla no sirve.
+//
+// El `.catch` de antes no alcanzaba. Sin red el service worker contesta `{}` con estado
+// 503 (ver public/sw.js), y `fetch` no tira con un 503: el `{}` llegaba entero hasta
+// `botones()`, que hace `.map`, y la pantalla de recepcion se quedaba sin un solo tambo
+// que tocar. Justo la manana sin WiFi.
+const tambos = await (async () => {
+  try {
+    const res = await fetch('/api/tambos')
+    if (!res.ok) throw new Error(`tambos: ${res.status}`)
+    const data = await res.json()
+    return Array.isArray(data) ? data : []
+  } catch {
+    return []
+  }
+})()
 
 botones($('op-operarios'), catalogo.operarios, (o) => {
   est.operario = o

@@ -6,6 +6,7 @@ import { programarBackups } from './backup.js'
 import { acceso, avisarAcceso } from './acceso.js'
 import { soloLectura, avisarSoloLectura } from './solo-lectura.js'
 import { montarUsuarios, avisarUsuarios } from './usuarios.js'
+import { montarPines, candadoDe, avisarPines } from './pines.js'
 import { montarMaestros } from './maestros.js'
 import { montarLeche } from './leche.js'
 
@@ -42,6 +43,9 @@ app.use(express.json())
 // alcanza a lo que se registra después de él. Montado más abajo, las rutas de arriba
 // quedarían sin portero y nadie lo notaría: contestarían como siempre.
 montarUsuarios(app)
+// Despues del portero: los endpoints de PIN son de administracion y van cerrados detras
+// del permiso `usuarios`, igual que las contrasenas.
+montarPines(app)
 
 // La zona de la FÁBRICA, no la del servidor.
 //
@@ -320,6 +324,22 @@ app.get('/api/catalogo', async (req, res) => {
     opciones: Object.fromEntries(
       (await qOpcionesTablet.todas.all()).map((o) => [o.clave, Boolean(o.activo)])
     ),
+    // EL CANDADO DE ESTA TABLET.
+    //
+    // Viaja con el catalogo porque el catalogo es lo unico que la tablet ya pide al
+    // arrancar Y que ya sobrevive sin red: cargarCatalogo() cae a la copia de
+    // localStorage cuando no hay conexion. Un endpoint propio para el PIN seria un
+    // endpoint mas que se cae justo la manana que se cae el WiFi.
+    //
+    // Y como el catalogo es POR SECTOR, cada tablet recibe unicamente el PIN del suyo:
+    // la de lecheria nunca ve el de saladero.
+    //
+    // null = ese sector no tiene candado. Ver server/pines.js.
+    candado: await candadoDe(sector),
+    // En que zona horaria empieza el dia, para que la tablet sepa cuando volver a
+    // trabarse. La tablet no puede decidirlo sola: su propio reloj se desconfigura y
+    // nadie lo mira, que es el mismo motivo por el que existe serverTime.
+    zona: ZONA_FABRICA,
     // La tablet usa esto para calcular su desfasaje de reloj. Las tablets amuradas
     // se desconfiguran y nadie las mira, y la hora aca es un dato de proceso.
     serverTime: ahora(),
@@ -3739,6 +3759,7 @@ if (ejecutadoDirecto) {
     avisarAcceso()
     avisarSoloLectura()
     avisarUsuarios()
+    avisarPines()
     programarBackups()
   })
 }
