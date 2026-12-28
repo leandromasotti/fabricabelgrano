@@ -10,6 +10,7 @@ import {
 } from '../api/cliente'
 import { decimal, diasAtras, fechaCorta, fechaDelInstante, hhmm, hoy, num } from '../ui/formato'
 import { Boton, Kpi, Panel, Tabla, Vacio, type Columna } from '../ui/primitivos'
+import { useSesion } from '../api/sesion'
 import type { EntregaLeche, FilaTambo, Tanque } from '../api/tipos'
 
 /**
@@ -54,6 +55,9 @@ export function LecheCruda() {
   const { data, isError, error, isFetching } = useLecheCruda({ desde, hasta, tambo })
   const { data: tambos } = useTambos()
   const anular = useAnularEntrega()
+  // Qué puede hacer el que está mirando. Las acciones de carga y anulación desaparecen
+  // para el rol de sólo lectura; el servidor las rechaza igual (server/permisos.js).
+  const { escribe } = useSesion()
 
   const alternar = (numero: number) =>
     setElegidos((prev) =>
@@ -178,7 +182,7 @@ export function LecheCruda() {
             nota={`${num(data.detalle.length)} entregas`}
           >
             <Tabla
-              columnas={columnasDetalle(anular)}
+              columnas={columnasDetalle(anular, escribe)}
               filas={data.detalle}
               claveDe={(r) => r.id}
               sinDatos="Sin entregas con estos filtros."
@@ -216,6 +220,7 @@ export function LecheCruda() {
  *                 incompleto y tiene que decirlo donde se lo lee
  */
 function ElTanque() {
+  const { escribe } = useSesion()
   const { data, isLoading } = useTanque()
   const [abierto, setAbierto] = useState(false)
 
@@ -231,9 +236,13 @@ function ElTanque() {
           : 'falta medir el tanque'
       }
       acciones={
-        <Boton onClick={() => setAbierto((v) => !v)}>
-          {abierto ? 'Cerrar' : 'Medir el tanque'}
-        </Boton>
+        // Medir el tanque es cargar un dato. Quien sólo mira informes ve el saldo y la
+        // última medición, que es lo que vino a ver, pero no el botón para tocarlo.
+        escribe ? (
+          <Boton onClick={() => setAbierto((v) => !v)}>
+            {abierto ? 'Cerrar' : 'Medir el tanque'}
+          </Boton>
+        ) : undefined
       }
     >
       {data.litros === null ? (
@@ -394,6 +403,7 @@ function Faltantes({ t }: { t: Tanque }) {
  * una pérdida de verdad o si falta cargar una receta.
  */
 function Medir({ alGuardar }: { alGuardar: () => void }) {
+  const { escribe } = useSesion()
   const [litros, setLitros] = useState('')
   const [observacion, setObservacion] = useState('')
   const medir = useMedirTanque()
@@ -473,7 +483,7 @@ function Medir({ alGuardar }: { alGuardar: () => void }) {
                   <span className="ml-2 cifras tabular-nums">{num(m.litros)} L</span>
                   {m.observacion && <span className="ml-2 text-tinta-2">{m.observacion}</span>}
                 </span>
-                {!m.anulado && (
+                {!m.anulado && escribe && (
                   <Boton
                     deshabilitado={anular.isPending}
                     onClick={() => {
@@ -550,6 +560,7 @@ const COLUMNAS_TAMBO: Columna<FilaTambo>[] = [
  */
 const columnasDetalle = (
   anular: ReturnType<typeof useAnularEntrega>,
+  escribe: boolean,
 ): Columna<EntregaLeche>[] => [
   { titulo: 'Fecha', celda: (r) => new Date(r.fecha_hora).toLocaleDateString('es-AR') },
   { titulo: 'Hora', celda: (r) => hhmm(r.fecha_hora) },
@@ -605,7 +616,8 @@ const columnasDetalle = (
     titulo: '',
     // print:hidden porque esta pantalla se imprime para liquidarle al tambo, y una
     // columna de botones en el papel es ruido.
-    celda: (r) => (
+    celda: (r) =>
+      !escribe ? null : (
       <span className="print:hidden">
         <Boton
           deshabilitado={anular.isPending}
@@ -620,6 +632,6 @@ const columnasDetalle = (
           Anular
         </Boton>
       </span>
-    ),
+      ),
   },
 ]

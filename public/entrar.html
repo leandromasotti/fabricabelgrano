@@ -1,0 +1,171 @@
+<!doctype html>
+<html lang="es-AR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#101418">
+  <title>Entrar · Lácteos Belgrano</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="/styles.css">
+  <style>
+    html, body { overflow: auto; }
+    .entrada { max-width: 380px; margin: 0 auto; padding: 14vh 24px 24px; }
+    .entrada h1 { font-size: 22px; margin: 0 0 2px; }
+    .entrada .sub { color: var(--texto-tenue); font-size: 14px; margin-bottom: 26px; }
+    .campo { margin-bottom: 14px; }
+    .campo label {
+      display: block; font-size: 13px; color: var(--texto-tenue);
+      margin-bottom: 5px; font-weight: 600;
+    }
+    .campo input {
+      width: 100%; padding: 13px 14px; font-size: 17px; font-family: inherit;
+      color: var(--texto); background: var(--panel); border: 2px solid var(--borde);
+      border-radius: var(--radio);
+    }
+    .campo input:focus { outline: none; border-color: var(--acento); }
+    button {
+      width: 100%; padding: 15px; font-size: 17px; font-weight: 700; font-family: inherit;
+      color: #fff; background: var(--acento); border: 0; border-radius: var(--radio);
+      cursor: pointer; margin-top: 6px;
+    }
+    button:hover { background: var(--acento-alto); }
+    button[disabled] { opacity: .55; cursor: default; }
+    .error {
+      background: var(--chip-mal-fondo); color: var(--chip-mal-texto);
+      padding: 11px 14px; border-radius: var(--radio); font-size: 14.5px; margin-bottom: 14px;
+    }
+    .nota { color: var(--texto-tenue); font-size: 13px; margin-top: 22px; line-height: 1.55; }
+    [hidden] { display: none !important; }
+  </style>
+</head>
+<body>
+  <div class="entrada">
+    <h1>Lácteos Belgrano</h1>
+    <div class="sub" id="sub">Escritorio de administración</div>
+
+    <div class="error" id="error" hidden></div>
+
+    <!-- PASO 1: quién sos -->
+    <form id="formEntrar">
+      <div class="campo">
+        <label for="usuario">Usuario</label>
+        <!-- autocapitalize y autocorrect apagados: en la tablet el teclado pone la
+             primera en mayúscula y el usuario va siempre en minúsculas. -->
+        <input id="usuario" name="usuario" autocomplete="username" autocapitalize="off"
+               autocorrect="off" spellcheck="false" required autofocus>
+      </div>
+      <div class="campo">
+        <label for="clave">Contraseña</label>
+        <input id="clave" name="clave" type="password" autocomplete="current-password" required>
+      </div>
+      <button type="submit" id="botonEntrar">Entrar</button>
+    </form>
+
+    <!-- PASO 2: sólo si la clave se la puso otro. Va en esta misma página y no en una
+         pantalla del escritorio porque también tiene que funcionar para quien entra a
+         las pantallas viejas en HTML, que no son parte del escritorio de React. -->
+    <form id="formClave" hidden>
+      <div class="campo">
+        <label for="nueva">Contraseña nueva</label>
+        <input id="nueva" type="password" autocomplete="new-password" minlength="8" required autofocus>
+      </div>
+      <div class="campo">
+        <label for="repetir">Repetila</label>
+        <input id="repetir" type="password" autocomplete="new-password" minlength="8" required>
+      </div>
+      <button type="submit" id="botonClave">Guardar y entrar</button>
+    </form>
+
+    <p class="nota" id="nota">
+      Las tablets de planta no usan esto: cada sector entra directo a su pantalla.
+    </p>
+  </div>
+
+<!-- El script va ACÁ ADENTRO y no en un /entrar.js aparte, al revés que las demás
+     pantallas. Es la única página que tiene que funcionar cuando todo lo demás está
+     cerrado: un archivo menos que pedir es una cosa menos que puede fallar o quedar
+     vieja en la caché del navegador justo cuando nadie puede entrar a arreglarlo. -->
+<script>
+  const $ = (id) => document.getElementById(id)
+  const formEntrar = $('formEntrar')
+  const formClave = $('formClave')
+
+  const mostrarError = (texto) => {
+    $('error').textContent = texto
+    $('error').hidden = !texto
+  }
+
+  // A DÓNDE VOLVER DESPUÉS DE ENTRAR.
+  //
+  // Sólo se acepta una ruta de este mismo sitio. Sin este filtro, un enlace armado como
+  // /entrar.html?volver=https://otracosa.com manda a la persona a un sitio ajeno
+  // JUSTO DESPUÉS de haber tipeado su contraseña, que es el momento en que menos
+  // sospecha. `//otro.com` cuenta como dirección externa aunque empiece con barra.
+  const destino = () => {
+    const pedido = new URLSearchParams(location.search).get('volver')
+    if (pedido && pedido.startsWith('/') && !pedido.startsWith('//')) return pedido
+    return '/app/'
+  }
+
+  async function postear(ruta, cuerpo) {
+    const res = await fetch(ruta, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(cuerpo),
+    })
+    const datos = await res.json().catch(() => null)
+    if (!res.ok) throw new Error(datos?.error ?? `Error ${res.status}`)
+    return datos
+  }
+
+  formEntrar.addEventListener('submit', async (e) => {
+    e.preventDefault()
+    mostrarError('')
+    $('botonEntrar').disabled = true
+    try {
+      const yo = await postear('/api/entrar', {
+        usuario: $('usuario').value,
+        clave: $('clave').value,
+      })
+      if (yo.debe_cambiar) return pedirClaveNueva(yo)
+      location.replace(destino())
+    } catch (err) {
+      mostrarError(err.message)
+      $('clave').value = ''
+      $('clave').focus()
+    } finally {
+      $('botonEntrar').disabled = false
+    }
+  })
+
+  function pedirClaveNueva(yo) {
+    formEntrar.hidden = true
+    formClave.hidden = false
+    $('sub').textContent = `Hola ${yo.nombre}`
+    $('nota').textContent =
+      'Esta contraseña te la puso otra persona. Poné una tuya para seguir: ' +
+      'mientras la sepan dos, lo que se registre a tu nombre no dice quién fue.'
+    $('nueva').focus()
+  }
+
+  formClave.addEventListener('submit', async (e) => {
+    e.preventDefault()
+    mostrarError('')
+    if ($('nueva').value !== $('repetir').value) {
+      return mostrarError('Las dos no coinciden.')
+    }
+    $('botonClave').disabled = true
+    try {
+      // La actual es la que acaba de tipear para entrar: ya está en el formulario de
+      // arriba y no hace falta volver a pedirla.
+      await postear('/api/yo/clave', { actual: $('clave').value, nueva: $('nueva').value })
+      location.replace(destino())
+    } catch (err) {
+      mostrarError(err.message)
+    } finally {
+      $('botonClave').disabled = false
+    }
+  })
+</script>
+</body>
+</html>

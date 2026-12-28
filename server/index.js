@@ -5,6 +5,7 @@ import { db, ahora, avisarMotor } from './db.js'
 import { programarBackups } from './backup.js'
 import { acceso, avisarAcceso } from './acceso.js'
 import { soloLectura, avisarSoloLectura } from './solo-lectura.js'
+import { montarUsuarios, avisarUsuarios } from './usuarios.js'
 import { montarMaestros } from './maestros.js'
 import { montarLeche } from './leche.js'
 
@@ -33,6 +34,14 @@ app.use(acceso)
 // leerle el cuerpo. Sin SOLO_LECTURA no hace nada.
 app.use(soloLectura)
 app.use(express.json())
+
+// Usuarios, sesiones y el portero que mira cada pedido.
+//
+// VA ACÁ Y NO MÁS ABAJO. Después del body parser, porque el login lee la contraseña del
+// cuerpo; y antes de absolutamente todo lo demás, porque un middleware de Express sólo
+// alcanza a lo que se registra después de él. Montado más abajo, las rutas de arriba
+// quedarían sin portero y nadie lo notaría: contestarían como siempre.
+montarUsuarios(app)
 
 // La zona de la FÁBRICA, no la del servidor.
 //
@@ -3729,6 +3738,7 @@ if (ejecutadoDirecto) {
     avisarMotor()
     avisarAcceso()
     avisarSoloLectura()
+    avisarUsuarios()
     programarBackups()
   })
 }

@@ -32,6 +32,35 @@ export class ErrorApi extends Error {
   }
 }
 
+/**
+ * LA SESIÓN SE VENCIÓ MIENTRAS MIRABAS LA PANTALLA.
+ *
+ * Dura doce horas y se renueva sola, así que esto pasa poco: cuando alguien deja el
+ * escritorio abierto de un día para el otro, o cuando el administrador le da de baja
+ * mientras está adentro.
+ *
+ * Sin esto, la pantalla mostraría "Error 401" en cada panel y nadie entendería que lo
+ * único que hay que hacer es volver a entrar. Se lo manda al login, anotando dónde
+ * estaba para devolverlo ahí.
+ *
+ * Va acá, en el único lugar por donde pasan todos los pedidos, y no pantalla por
+ * pantalla: son más de cuarenta llamadas y la que se olvide es la que confunde.
+ */
+function alLogin(): never {
+  const volver = encodeURIComponent(location.pathname + location.search)
+  location.replace(`/entrar.html?volver=${volver}`)
+  // location.replace no corta la ejecución: sin esto, el código de abajo sigue andando
+  // con datos a medias durante el instante que tarda el navegador en irse.
+  throw new ErrorApi(401, 'Se venció la sesión.')
+}
+
+/** El único lugar donde una respuesta fallada se convierte en error. */
+async function fallar(res: Response): Promise<never> {
+  if (res.status === 401) alLogin()
+  const c = (await res.json().catch(() => null)) as { error?: string } | null
+  throw new ErrorApi(res.status, c?.error ?? `Error ${res.status}`)
+}
+
 type Params = Record<string, string | number | undefined>
 
 function conQuery(ruta: string, params?: Params): string {
@@ -46,12 +75,7 @@ function conQuery(ruta: string, params?: Params): string {
 
 export async function traer<T>(ruta: string, params?: Params): Promise<T> {
   const res = await fetch(conQuery(ruta, params))
-  if (!res.ok) {
-    // El servidor contesta { error } en los casos previstos; en un 500 puede venir
-    // cualquier cosa. Se intenta leer el mensaje y si no, se usa el estado.
-    const cuerpo = (await res.json().catch(() => null)) as { error?: string } | null
-    throw new ErrorApi(res.status, cuerpo?.error ?? `Error ${res.status}`)
-  }
+  if (!res.ok) await fallar(res)
   return res.json() as Promise<T>
 }
 
@@ -61,10 +85,7 @@ export async function enviar<T>(ruta: string, cuerpo?: unknown): Promise<T> {
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify(cuerpo ?? {}),
   })
-  if (!res.ok) {
-    const c = (await res.json().catch(() => null)) as { error?: string } | null
-    throw new ErrorApi(res.status, c?.error ?? `Error ${res.status}`)
-  }
+  if (!res.ok) await fallar(res)
   return res.json() as Promise<T>
 }
 
@@ -360,23 +381,17 @@ export function useEnvases() {
 
 async function eliminar<T>(ruta: string): Promise<T> {
   const res = await fetch(ruta, { method: 'DELETE' })
-  if (!res.ok) {
-    const c = (await res.json().catch(() => null)) as { error?: string } | null
-    throw new ErrorApi(res.status, c?.error ?? `Error ${res.status}`)
-  }
+  if (!res.ok) await fallar(res)
   return res.json() as Promise<T>
 }
 
-async function actualizar<T>(ruta: string, cuerpo: unknown): Promise<T> {
+export async function actualizar<T>(ruta: string, cuerpo: unknown): Promise<T> {
   const res = await fetch(ruta, {
     method: 'PUT',
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify(cuerpo),
   })
-  if (!res.ok) {
-    const c = (await res.json().catch(() => null)) as { error?: string } | null
-    throw new ErrorApi(res.status, c?.error ?? `Error ${res.status}`)
-  }
+  if (!res.ok) await fallar(res)
   return res.json() as Promise<T>
 }
 

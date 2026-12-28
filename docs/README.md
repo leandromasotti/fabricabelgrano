@@ -26,6 +26,7 @@ Sistema de seguimiento de producción para fábrica de lácteos y quesos, con ta
 | [18-el-excel-y-el-pdf-de-los-informes.md](18-el-excel-y-el-pdf-de-los-informes.md) | **El Excel salía en una sola columna y el PDF recortaba las entregas** |
 | [19-remanente-de-leche.md](19-remanente-de-leche.md) | **Cuánta leche queda en el tanque: la receta de cada queso y la medición** |
 | [20-que-cambio-para-la-planta.md](20-que-cambio-para-la-planta.md) | **Para Alexis y la planta: qué cambió el 18/12 y qué hay que hacer a mano** |
+| [21-usuarios-y-roles.md](21-usuarios-y-roles.md) | **Usuario y contraseña para el escritorio, y el primer rol de sólo lectura** |
 
 ## Fuente
 

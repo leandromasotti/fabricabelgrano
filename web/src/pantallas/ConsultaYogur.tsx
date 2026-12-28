@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { useAnularYogur, useYogur } from '../api/cliente'
+import { useSesion } from '../api/sesion'
 import { fechaCorta, hhmm, hoy, num } from '../ui/formato'
 import { Boton, Kpi, Panel, Tabla, Tag, Vacio, type Columna } from '../ui/primitivos'
 import type { RegistroYogur } from '../api/tipos'
@@ -20,6 +21,14 @@ export function ConsultaYogur() {
   const [fecha, setFecha] = useState(hoy)
   const { data, isPending, isError, isFetching } = useYogur(fecha)
   const anular = useAnularYogur()
+  // SIN PERMISO PARA ESCRIBIR, EL BOTÓN DE ANULAR NO APARECE. No se muestra apagado: un
+  // botón gris invita a preguntar por qué, y la respuesta ya la dio el menú. La columna
+  // queda igual, porque la marca "anulado" de las filas anuladas también le sirve a quien
+  // sólo viene a mirar.
+  //
+  // Esto ESCONDE, no protege: quien llegue igual a la dirección de anular se lleva un 403
+  // del servidor, que es el que decide de verdad (server/permisos.js).
+  const { escribe } = useSesion()
 
   // Las tres formas NO se suman entre sí: un pallet son 70 cajas contadas, un bin es un
   // recipiente de ~500 sachets que alguien mira, y una caja de potes son 24 potes. Lo
@@ -55,7 +64,7 @@ export function ConsultaYogur() {
       celda: (r) =>
         r.anulado ? (
           <span className="text-[12px] text-tinta-suave">anulado</span>
-        ) : (
+        ) : !escribe ? null : (
           <Boton
             onClick={() => {
               // El cartel nombra la carga: lo que hay que confirmar no es la intención,

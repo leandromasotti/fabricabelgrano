@@ -112,6 +112,25 @@ paquete de la fábrica.
 // con la fila vacía de la planta, que es justo el dato que el informe necesita.
 const SELLO = 'espejo_estado'
 
+// LAS TABLAS QUE NO SE COPIAN.
+//
+//   espejo_estado  la escribe este script, ver arriba.
+//
+//   sesiones       quién está adentro del sistema de la PLANTA en este momento. Una
+//                  sesión abierta allá no tiene por qué valer en el sitio de afuera
+//                  —es otro sitio— y mandarle tokens vivos a un servidor de hosting cada
+//                  hora es exactamente lo que no hay que hacer. Que el que mira informes
+//                  desde afuera entre con su usuario, y que esa sesión viva ahí.
+//
+// `usuarios` SÍ se copia, a propósito: así el sitio de afuera usa la misma lista de gente
+// y los mismos roles, sin una segunda lista que se desincronice sola. Lo que viaja es el
+// hash de scrypt, nunca la contraseña.
+//
+// Las dos tablas tienen que EXISTIR en el espejo igual, porque el paso 1 compara los dos
+// esquemas y se planta si no coinciden. Quedan vacías allá, como espejo_estado queda
+// vacía en la planta.
+const NO_SE_COPIAN = [SELLO, 'sesiones']
+
 // ------------------------------------------------------- cómo se recorta cada tabla
 
 // Un pedido entra en la ventana si lo tocaron, o si le cargaron un peso o una cantidad.
@@ -270,7 +289,7 @@ await origen.query('BEGIN TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY'
 const datosHasta = (await origen.query('SELECT now() AS t')).rows[0].t
 const corte = new Date(datosHasta.getTime() - DIAS * 86_400_000)
 
-const orden = await enOrden(origen, tablasOrigen.filter((t) => t !== SELLO))
+const orden = await enOrden(origen, tablasOrigen.filter((t) => !NO_SE_COPIAN.includes(t)))
 const esProduccion = (t) => Object.hasOwn(VENTANA, t)
 const recorte = (t) => (completo || !esProduccion(t) ? null : VENTANA[t])
 

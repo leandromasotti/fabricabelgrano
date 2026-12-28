@@ -84,7 +84,7 @@ const cache = new Map()
 // por backtracking, pero ponerlas al revés hace obvio que son dos columnas distintas.
 const BOOLEANAS =
   'anulado|activo|provisorio|es_propia|se_envasa|madura_antes_de_envasar|madura|' +
-  'pasa_por_sal|dias_provisorios|datos_provisorios|ocasional|es_perdida'
+  'pasa_por_sal|dias_provisorios|datos_provisorios|ocasional|es_perdida|debe_cambiar'
 
 function traducir(sql) {
   if (cache.has(sql)) return cache.get(sql)

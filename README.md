@@ -259,6 +259,25 @@ muestra y se esconde todo con `hidden`, tiene que ganar siempre — ya causó do
 fechas no repinta los gráficos: si "azul" significara un producto distinto en cada vista, comparar
 dos períodos induciría a error.
 
+## Quién entra al escritorio
+
+El escritorio (`/app`) pide usuario y contraseña, con roles. **Las tablets de planta no**:
+entran directo a su pantalla, porque el operario con guantes a las seis de la mañana no
+tipea contraseñas.
+
+Mientras no haya ningún usuario cargado el escritorio sigue abierto y avisa. El primero se
+crea en la consola del servidor, y desde ese momento empieza a pedir login:
+
+```
+npm run usuarios -- crear alexis "Alexis" admin   # pide la clave por teclado
+npm run usuarios -- clave alexis                  # si se la olvidó
+npm run usuarios                                  # los que hay
+```
+
+Hay dos roles: **Administrador** (todo) y **Reportes** (mira los informes de lechería,
+yogures, leche cruda y producción; no puede cargar ni anular nada). El detalle, lo que
+esto protege y lo que **no**, en **[docs/21-usuarios-y-roles.md](docs/21-usuarios-y-roles.md)**.
+
 ## Ponerlo online
 
 Para darle una URL pública al cliente: **[docs/10-online-vercel-supabase.md](docs/10-online-vercel-supabase.md)**

@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { useAnularPallet, useLecheria } from '../api/cliente'
+import { useSesion } from '../api/sesion'
 import { fechaCorta, hhmm, hoy, mesDe, num, semanaDe } from '../ui/formato'
 import { Boton, Kpi, Paginador, Panel, Tabla, Tag, Vacio, type Columna } from '../ui/primitivos'
 import type { RegistroPallet } from '../api/tipos'
@@ -16,6 +17,14 @@ export function Consulta() {
   const [pagina, setPagina] = useState(1)
   const { data, isPending, isError, isFetching } = useLecheria({ desde, hasta, pagina })
   const anular = useAnularPallet()
+  // SIN PERMISO PARA ESCRIBIR, EL BOTÓN DE ANULAR NO APARECE. No se muestra apagado: un
+  // botón gris invita a preguntar por qué, y la respuesta ya la dio el menú. La columna
+  // queda igual, porque la marca "anulado" de las filas anuladas también le sirve a quien
+  // sólo viene a mirar.
+  //
+  // Esto ESCONDE, no protege: quien llegue igual a la dirección de anular se lleva un 403
+  // del servidor, que es el que decide de verdad (server/permisos.js).
+  const { escribe } = useSesion()
 
   // Cambiar el período vuelve a la primera página: quedarse en la 7 de un rango que
   // ahora tiene 2 mostraría una lista vacía que se lee como "no hay datos".
@@ -73,7 +82,7 @@ export function Consulta() {
       celda: (r) =>
         r.anulado ? (
           <span className="text-[12px] text-tinta-suave">anulado</span>
-        ) : (
+        ) : !escribe ? null : (
           <Boton
             onClick={() => {
               if (confirm(`¿Anular el pallet de las ${hhmm(r.fecha_hora)}?`)) anular.mutate(r.id)

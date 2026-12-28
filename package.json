@@ -12,6 +12,7 @@
     "limpiar": "node --env-file-if-exists=.env.local server/limpiar.js",
     "backup": "node --env-file-if-exists=.env.local server/backup.js",
     "operarios": "node --env-file-if-exists=.env.local server/operarios.js",
+    "usuarios": "node --env-file-if-exists=.env.local server/usuarios-cli.js",
     "migrar": "node migraciones/migrar-desde-sqlite.js",
     "revisar": "node herramientas/revisar-pantallas.mjs",
     "revisar:navegador": "node herramientas/revisar-pantallas.mjs --con-navegador",
