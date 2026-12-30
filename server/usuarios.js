@@ -322,7 +322,35 @@ export function montarUsuarios(app) {
     if (!(await hayUsuarios())) return next()
 
     const quien = req.quien
-    const ruta = req.path
+
+    // LA RUTA SE COMPARA EN MINUSCULAS, Y ESTO NO ES COSMETICA: ERA UNA PUERTA ABIERTA.
+    //
+    // Express 4 rutea SIN distinguir mayusculas salvo que se le pida lo contrario, y
+    // nadie se lo pidio. Asi que `GET /API/usuarios` llega al mismo handler que
+    // `/api/usuarios`. Pero las tres decisiones de aca abajo se tomaban contra `req.path`
+    // tal cual venia, y las tres distinguen mayusculas: `startsWith('/api/')`, el
+    // `startsWith('/app/')` y la busqueda en PAGINAS, que es una clave de objeto.
+    //
+    // Resultado: el pedido en mayusculas NO entraba por ninguna de las tres ramas, caia
+    // en el `next()` del final -el que deja pasar las tablets y los iconos- y el handler
+    // corria SIN PORTERO. Sin ninguna sesion y desde cualquier maquina de la red:
+    //
+    //   GET  /API/usuarios          la lista entera de quien entra al sistema
+    //   PUT  /API/usuarios/:id      cambiarle el rol a cualquiera, admin incluido
+    //   POST /API/usuarios/:id/clave ponerle la contrasena que uno quiera a cualquiera
+    //   GET  /API/pines             los PIN de los ocho sectores
+    //   GET  /API/reportes          la produccion, /API/leche/tanque, /API/maestros...
+    //
+    // Y con los archivos estaticos pasaba lo mismo por otro camino: el disco de Windows
+    // tampoco distingue mayusculas, asi que /Reportes.html servia la pagina mientras
+    // PAGINAS['/Reportes.html'] daba undefined y el portero la dejaba pasar.
+    //
+    // Minusculas para DECIDIR, nada mas. Al handler le sigue llegando `req.path` intacto.
+    //
+    // Se arregla aca y no con `app.set('case sensitive routing', true)` porque eso
+    // tapa la mitad: los estaticos no pasan por el router, los resuelve el sistema de
+    // archivos. El portero es el unico lugar por el que pasan las dos cosas.
+    const ruta = req.path.toLowerCase()
 
     if (ruta.startsWith('/api/')) {
       // Lo que no es GET, escribe. HEAD y OPTIONS los manda el navegador solo.
