@@ -86,7 +86,13 @@
     <section class="totales">
       <div class="totales-cifras">
         <span><strong id="total-hoy">0</strong> pallets</span>
-        <span><strong id="litros-hoy">0</strong> litros</span>
+        <!-- LOS LITROS ARRANCAN OCULTOS y los enciende una opcion de configuracion.
+             El `hidden` esta aca en el HTML y no solamente en el JS a proposito: asi el
+             default no depende de que el catalogo llegue. Una tablet sin red, con un
+             catalogo guardado de antes de que la opcion existiera, los deja ocultos, que
+             es lo que se pidio. Si estuviera solo en el JS, el default seria "visible
+             hasta que algo lo apague". Ver el arranque de lecheria.js. -->
+        <span id="litros-hoy-caja" hidden><strong id="litros-hoy">0</strong> litros</span>
       </div>
       <div class="desglose" id="desglose-hoy"></div>
     </section>

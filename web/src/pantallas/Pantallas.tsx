@@ -103,7 +103,7 @@ function OpcionesTablets() {
   return (
     <Panel
       titulo="Tablets de planta"
-      nota="Aplica a los ocho sectores. La tablet lo toma al abrirse o al recargar la pantalla."
+      nota="La tablet lo toma al abrirse o al recargar la pantalla. Cada opción dice a qué alcanza: el historial es de los ocho sectores, los litros son sólo de lechería."
     >
       <ul className="flex flex-col">
         {data.map((o) => (
@@ -125,6 +125,14 @@ function OpcionesTablets() {
         El historial viene apagado a propósito: en una tablet amurada, la lista de lo que
         cargaron otros compite con el botón que hay que tocar. Para consultar está la
         pantalla de consulta, en una computadora y con filtros de verdad.
+      </p>
+
+      <p className="mt-3 text-[13px] text-tinta-suave">
+        Los litros de lechería vienen apagados por lo mismo: ahí se arman y se cuentan
+        pallets, y los litros son una cuenta que sale del formato, no algo que el sector
+        mida. Apagarlos no cambia lo que se guarda — cada pallet sigue llevando sus
+        litros, y acá, en los reportes y en el tablero se ven igual. Recepción no se toca:
+        ahí los litros son lo que entra y se mide.
       </p>
     </Panel>
   )

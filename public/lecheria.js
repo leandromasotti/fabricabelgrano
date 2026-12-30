@@ -422,6 +422,18 @@ await exigirPin(catalogo, 'lecheria')
 configurarTablet(catalogo)
 configurarVuelta()
 
+// LOS LITROS DEL TOTAL DEL DIA: ocultos salvo que la configuracion los pida.
+//
+// Arrancan apagados. Lo que el operario de lecheria arma y cuenta son PALLETS; los
+// litros son una cuenta derivada del formato (bultos x unidades x litros_por_unidad) y
+// no algo que el mida. Ponerlos al lado de los pallets los pone al mismo nivel, y una
+// cifra grande que nadie puede verificar invita a discutirla.
+//
+// Se prende desde /app/pantallas si alguna vez la planta la necesita de vuelta.
+//
+// En recepcion NO se toca: ahi los litros son lo que se recibe y se mide, no una cuenta.
+if (catalogo?.opciones?.litros_lecheria === true) $('litros-hoy-caja').hidden = false
+
 botones($('op-operarios'), catalogo.operarios, (o) => {
   est.operario = o
   irA('marca')

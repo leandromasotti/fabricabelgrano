@@ -43,6 +43,18 @@ const opcionesTablet = [
     nombre: 'Historial del día en las tablets',
     descripcion: 'La lista de lo ya registrado hoy, abajo de la pantalla de cada sector',
   },
+  {
+    // Tambien APAGADA. Lo que el operario de lecheria arma y cuenta son pallets; los
+    // litros son una cuenta derivada del formato y no algo que el mida. Ver la
+    // migracion 019, que es la que la lleva a la planta: ahi el seed no corre.
+    //
+    // Esta es la primera opcion que NO aplica a los ocho sectores. Recepcion muestra
+    // litros y no los apaga: ahi son lo que entra y se mide, no una cuenta.
+    orden: 2,
+    clave: 'litros_lecheria',
+    nombre: 'Litros en el total de lechería',
+    descripcion: 'La cifra de litros al lado de los pallets, abajo de la pantalla de lechería',
+  },
 ]
 
 // Secciones del tablero LED.
